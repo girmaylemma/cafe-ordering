@@ -91,6 +91,19 @@ export default {
               return json(401, { error: result.error });
           }
         });
+      case "POST /app/admin/unlock":
+        // A manager unlocks Management in the app with their password, once per sign-in (M2, D-100).
+        return withCafe(request, env, async (cafe, token) => {
+          const sessionToken = request.headers.get("X-Staff-Session");
+          const body = await readJson(request);
+          if (sessionToken === null) return json(401, { error: "SESSION_ENDED" });
+          if (body === null || typeof body.password !== "string") return json(400, { error: "INVALID_REQUEST" });
+          const result = await cafe.unlockManagement({ deviceToken: token, sessionToken, password: body.password });
+          if (result.ok) return json(200, { managementToken: result.managementToken, expiresAt: result.expiresAt });
+          if (result.error === "LOCKED") return json(423, { error: result.error, retryAfterMs: result.retryAfterMs });
+          const status = { NOT_A_WAITER_DEVICE: 403, FORBIDDEN: 403, NO_PASSWORD: 409 }[result.error as string] ?? 401;
+          return json(status, { error: result.error });
+        });
       case "POST /auth/pin/change":
         // A signed-in person changes their own PIN, also the way out of a temporary one (M1a).
         return withCafe(request, env, async (cafe, token) => {

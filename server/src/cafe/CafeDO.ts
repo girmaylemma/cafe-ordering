@@ -52,7 +52,8 @@ import { mergeSession, moveSession, transferSession } from "./tableMoves";
 import { waiterLines } from "./lines";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
-import { setOwnPassword } from "./passwords";
+import { issueManagementToken } from "./management";
+import { checkPassword, setOwnPassword } from "./passwords";
 import {
   isId,
   MAX_CATCH_UP_EVENTS,
@@ -643,6 +644,61 @@ export class CafeDO extends DurableObject<Env> {
       if (device === null) return { ok: false, error: "UNAUTHORIZED_DEVICE" };
       return completeSignIn(sql, { device, userId: input.userId, computedHash, sessionToken, sessionHash, now: Date.now() });
     });
+  }
+
+  /**
+   * A signed-in manager unlocks Management in the app with their password, once per sign-in (M2,
+   * D-100). The token is valid as long as the PIN session (until sign-out).
+   */
+  async unlockManagement(input: {
+    deviceToken: string;
+    sessionToken: string;
+    password: string;
+  }): Promise<
+    | { ok: true; managementToken: string; expiresAt: number }
+    | Fail<"UNAUTHORIZED_DEVICE" | "NOT_A_WAITER_DEVICE" | "SESSION_ENDED" | "PIN_CHANGE_REQUIRED" | "FORBIDDEN" | "NO_PASSWORD" | "INVALID_CREDENTIALS">
+    | { ok: false; error: "LOCKED"; retryAfterMs: number }
+  > {
+    const deviceTokenHash = await sha256Hex(input.deviceToken);
+    const sessionHash = await sha256Hex(input.sessionToken);
+    const sql = this.ctx.storage.sql;
+    // Who is asking, checked in order; run again after the awaits below (D-37).
+    const who = () => {
+      const device = findPairedDevice(sql, deviceTokenHash);
+      if (device === null) return { ok: false as const, error: "UNAUTHORIZED_DEVICE" as const };
+      if (device.kind !== "waiter") return { ok: false as const, error: "NOT_A_WAITER_DEVICE" as const };
+      const session = findLiveSession(sql, sessionHash, device.id, Date.now());
+      if (session === null) return { ok: false as const, error: "SESSION_ENDED" as const };
+      if (session.pinMustChange) return { ok: false as const, error: "PIN_CHANGE_REQUIRED" as const };
+      if (findAdmin(sql, session.userId) === null) return { ok: false as const, error: "FORBIDDEN" as const };
+      const salt = sql.exec<{ password_salt: string | null }>("SELECT password_salt FROM staff WHERE id = ?", session.userId).one().password_salt;
+      if (salt === null) return { ok: false as const, error: "NO_PASSWORD" as const };
+      return { ok: true as const, device, userId: session.userId, salt };
+    };
+    const before = who();
+    if (!before.ok) return before;
+    const managementToken = randomSecret();
+    const [computedHash, tokenHash] = await Promise.all([
+      passwordHash(this.env.SERVER_SECRET, before.salt, input.password),
+      sha256Hex(managementToken),
+    ]);
+
+    const after = who();
+    if (!after.ok) return after;
+    if (after.userId !== before.userId || after.salt !== before.salt) return { ok: false, error: "INVALID_CREDENTIALS" }; // changed meanwhile
+    const now = Date.now();
+    const check = checkPassword(sql, { venueId: after.device.venue_id, userId: after.userId, computedHash, now });
+    if (!check.ok) return check.error === "LOCKED" ? check : { ok: false, error: "INVALID_CREDENTIALS" };
+    const expiresAt = sql.exec<{ expires_at: number }>("SELECT expires_at FROM staff_sessions WHERE token_hash = ?", sessionHash).one().expires_at;
+    issueManagementToken(sql, { tokenHash, venueId: after.device.venue_id, userId: after.userId, deviceId: after.device.id, sessionHash, now, expiresAt });
+    insertEvent(sql, {
+      venueId: after.device.venue_id,
+      type: "auth.management_unlocked",
+      actor: { kind: "staff", userId: after.userId },
+      at: now,
+      details: { deviceId: after.device.id },
+    });
+    return { ok: true, managementToken, expiresAt };
   }
 
   /** A signed-in person changes their own PIN (M1a): also the way out of a temporary one. */
