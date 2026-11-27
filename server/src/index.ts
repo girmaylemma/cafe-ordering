@@ -17,7 +17,8 @@
  *   POST /installer/venues/:venueId/managers  Bearer INSTALLER_SECRET: add a manager (D-97)
  */
 import { venueOfDeviceToken } from "./auth/crypto";
-import { handleAdmin, handleInstaller } from "./admin/routes";
+import { handleAdmin, handleInstaller, respond } from "./admin/routes";
+import type { AdminResult } from "./cafe/admin";
 import { serveDashboard } from "./dashboard";
 import { json, readJson, stripInternalHeaders } from "./http";
 
@@ -33,6 +34,7 @@ export default {
     if (url.pathname.startsWith("/admin/api/")) return handleAdmin(request, env);
     // Everything else under /admin is the dashboard's files (Cloudflare Access protects /admin).
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return serveDashboard(request, env.ASSETS);
+    if (url.pathname === "/app/admin/staff" || url.pathname.startsWith("/app/admin/staff/")) return appStaff(request, env, url);
     if (route === "POST /installer/venues" || (request.method === "POST" && /^\/installer\/venues\/[^/]+\/managers$/.test(url.pathname))) {
       return handleInstaller(request, env);
     }
@@ -144,6 +146,39 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 type CafeStub = DurableObjectStub<import("./cafe/CafeDO").CafeDO>;
+
+/**
+ * Staff management from the app (M2, D-100), behind the management token (header
+ * X-Management-Token) as well as the device token and the PIN session. Same answers as the
+ * dashboard's /admin/api/staff routes.
+ */
+async function appStaff(request: Request, env: Env, url: URL): Promise<Response> {
+  return withCafe(request, env, async (cafe, token) => {
+    const sessionToken = request.headers.get("X-Staff-Session");
+    const managementToken = request.headers.get("X-Management-Token");
+    if (sessionToken === null || managementToken === null) return json(401, { error: "MANAGEMENT_LOCKED" });
+    const parts = url.pathname.split("/").slice(4); // ["", "app", "admin", "staff", id?, action?]
+    const staffId = decodeURIComponent(parts[0] ?? "");
+    const auth = { deviceToken: token, sessionToken, managementToken };
+    let action: Parameters<CafeStub["appStaff"]>[1];
+    let okStatus = 200;
+    if (request.method === "GET" && parts.length === 0) action = { kind: "list" };
+    else if (request.method === "POST" && parts.length === 0) {
+      const body = await readJson(request, 2048);
+      if (body === null) return json(400, { error: "INVALID_REQUEST" });
+      action = { kind: "create", body };
+      okStatus = 201;
+    } else if (request.method === "POST" && parts.length === 2 && parts[1] === "deactivate") action = { kind: "deactivate", staffId };
+    else if (request.method === "POST" && parts.length === 2 && parts[1] === "pin") {
+      const body = await readJson(request, 2048);
+      if (body === null) return json(400, { error: "INVALID_REQUEST" });
+      action = { kind: "pin", staffId, pin: body.pin };
+    } else return json(404, { error: "NOT_FOUND" });
+    const result = await cafe.appStaff(auth, action);
+    if (!result.ok && result.error === "MANAGEMENT_LOCKED") return json(401, { error: "MANAGEMENT_LOCKED" });
+    return respond(result as AdminResult<object>, okStatus);
+  });
+}
 
 /**
  * Route to the café named in the device token. The token's venue part is signed, so a forged

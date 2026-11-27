@@ -52,7 +52,7 @@ import { mergeSession, moveSession, transferSession } from "./tableMoves";
 import { waiterLines } from "./lines";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
-import { issueManagementToken } from "./management";
+import { findManagementActor, issueManagementToken } from "./management";
 import { checkPassword, setOwnPassword } from "./passwords";
 import {
   isId,
@@ -699,6 +699,42 @@ export class CafeDO extends DurableObject<Env> {
       details: { deviceId: after.device.id },
     });
     return { ok: true, managementToken, expiresAt };
+  }
+
+  /**
+   * Staff management from the app (M2, D-100): the same café methods as the dashboard, run as the
+   * manager the management token stands for. Any problem with the token, the session or the tablet
+   * is MANAGEMENT_LOCKED (the app asks for the password again).
+   */
+  async appStaff(
+    auth: { deviceToken: string; sessionToken: string; managementToken: string },
+    action:
+      | { kind: "list" }
+      | { kind: "create"; body: Record<string, unknown> }
+      | { kind: "deactivate"; staffId: string }
+      | { kind: "pin"; staffId: string; pin: unknown },
+  ): Promise<AdminResult<object> | { ok: false; error: "MANAGEMENT_LOCKED" }> {
+    const [deviceTokenHash, sessionHash, tokenHash] = await Promise.all([
+      sha256Hex(auth.deviceToken),
+      sha256Hex(auth.sessionToken),
+      sha256Hex(auth.managementToken),
+    ]);
+    const sql = this.ctx.storage.sql;
+    const device = findPairedDevice(sql, deviceTokenHash);
+    const actor = device === null ? null : findManagementActor(sql, { deviceId: device.id, sessionHash, tokenHash, now: Date.now() });
+    if (actor === null) return { ok: false, error: "MANAGEMENT_LOCKED" };
+    switch (action.kind) {
+      case "list":
+        return this.adminListStaff(actor);
+      case "create": {
+        const b = action.body;
+        return this.adminCreateStaff(actor, { name: b.name, role: b.role, pin: b.pin, email: b.email ?? null });
+      }
+      case "deactivate":
+        return this.adminDeactivateStaff(actor, action.staffId);
+      case "pin":
+        return this.adminResetPin(actor, action.staffId, action.pin);
+    }
   }
 
   /** A signed-in person changes their own PIN (M1a): also the way out of a temporary one. */

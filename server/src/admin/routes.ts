@@ -28,8 +28,11 @@ const STATUS: Record<AdminError, number> = {
   LOCKED: 423,
 };
 
-/** Turn a café admin result into a response: `ok` fields as the body, errors as status codes. */
-function respond(result: AdminResult<object>, okStatus = 200): Response {
+/**
+ * Turn a café admin result into a response: `ok` fields as the body, errors as status codes. Also
+ * used by the app's management routes (M2), so both doors answer the same way.
+ */
+export function respond(result: AdminResult<object>, okStatus = 200): Response {
   if (!result.ok) {
     const { retryAfterMs } = result;
     return json(STATUS[result.error], retryAfterMs === undefined ? { error: result.error } : { error: result.error, retryAfterMs });

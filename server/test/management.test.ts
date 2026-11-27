@@ -122,3 +122,103 @@ describe("unlock Management with the password (M2)", () => {
     expect(JSON.stringify(events)).not.toContain(PASSWORD);
   });
 });
+
+describe("managing staff from the app with the token (M2)", () => {
+  /** A manager signed in on a tablet with Management unlocked. */
+  async function unlocked() {
+    const cafe = await managerOnTablet();
+    const { managementToken } = await json<{ managementToken: string }>(await unlock(cafe.tablet, cafe.session, PASSWORD));
+    const as = (tablet: string, session: string, token: string | null) => (method: string, path: string, body?: unknown) =>
+      call(method, `/app/admin${path}`, {
+        headers: headers(tablet, session, token === null ? {} : { "X-Management-Token": token }),
+        ...(body === undefined ? {} : { body }),
+      });
+    return { ...cafe, managementToken, as, app: as(cafe.tablet, cafe.session, managementToken) };
+  }
+  const locked = async (response: Response) => {
+    expect(response.status).toBe(401);
+    expect(await json(response)).toEqual({ error: "MANAGEMENT_LOCKED" });
+  };
+
+  it("lists the staff, without any PIN data, with each person's language", async () => {
+    const { app } = await unlocked();
+
+    const response = await app("GET", "/staff");
+
+    expect(response.status).toBe(200);
+    const body = await json<{ staff: Array<Record<string, unknown>> }>(response);
+    expect(body.staff.map((s) => [s.name, s.role])).toEqual([["Abebe", "manager"]]);
+    expect(body.staff[0]).toHaveProperty("language");
+    expect(JSON.stringify(body)).not.toMatch(/pin|salt|hash/i);
+  });
+
+  it("adds a waiter whose PIN is temporary, audited with the manager as the actor", async () => {
+    const { app, tablet, venueId, manager } = await unlocked();
+
+    const response = await app("POST", "/staff", { name: "Hana", role: "waiter", pin: "1234" });
+
+    expect(response.status).toBe(201);
+    const { staff } = await json<{ staff: { id: string } }>(response);
+    expect((await signIn(tablet, staff.id, "1234")).mustChangePin).toBe(true);
+    expect(await cafeDo(venueId).auditLog(40)).toContainEqual(expect.objectContaining({ type: "staff.created", actor: { kind: "staff", userId: manager.id } }));
+  });
+
+  it("resets a waiter's PIN (temporary again) and deactivates a waiter (their session ends)", async () => {
+    const { app, tablet } = await unlocked();
+    const { staff } = await json<{ staff: { id: string } }>(await app("POST", "/staff", { name: "Hana", role: "waiter", pin: "1234" }));
+    const hanaSession = await signedInForReal(tablet, staff.id, "1234", "8642");
+
+    expect((await app("POST", `/staff/${staff.id}/pin`, { pin: "5555" })).status).toBe(200);
+    expect((await signIn(tablet, staff.id, "5555")).mustChangePin).toBe(true);
+
+    expect((await app("POST", `/staff/${staff.id}/deactivate`, {})).status).toBe(200);
+    const lines = await call("GET", "/lines", { headers: headers(tablet, hanaSession) });
+    expect(await json(lines)).toEqual({ error: "SESSION_ENDED" });
+  });
+
+  it("another manager cannot be reset or deactivated, nor a manager created (as on the dashboard)", async () => {
+    const { app, venueId } = await unlocked();
+    const other = await call("POST", `/installer/venues/${venueId}/managers`, {
+      headers: { Authorization: "Bearer test-installer-secret", "Content-Type": "application/json" },
+      body: { name: "Dawit", email: `dawit-${Date.now()}@example.com`, pin: "135790" },
+    });
+    const { manager: dawit } = await json<{ manager: { id: string } }>(other);
+
+    expect((await app("POST", `/staff/${dawit.id}/pin`, { pin: "111111" })).status).toBe(403);
+    expect((await app("POST", `/staff/${dawit.id}/deactivate`, {})).status).toBe(403);
+    expect((await app("POST", "/staff", { name: "New", role: "manager", pin: "222222" })).status).toBe(403);
+  });
+
+  it("no token, or a token on another tablet or another session, is MANAGEMENT_LOCKED", async () => {
+    const { as, tablet, session, managementToken, managerEmail, manager } = await unlocked();
+    await locked(await as(tablet, session, null)("GET", "/staff"));
+
+    const otherTablet = await pairedTablet(managerEmail);
+    const otherSession = (await signIn(otherTablet, manager.id, "246802")).sessionToken;
+    await locked(await as(otherTablet, otherSession, managementToken)("GET", "/staff"));
+    const sameTabletNewSession = (await signIn(tablet, manager.id, "246802")).sessionToken;
+    await locked(await as(tablet, sameTabletNewSession, managementToken)("GET", "/staff"));
+  });
+
+  it("an expired token is MANAGEMENT_LOCKED", async () => {
+    const { app, venueId } = await unlocked();
+    await runInDurableObject(cafeDo(venueId), (_i, state) => state.storage.sql.exec("UPDATE management_tokens SET expires_at = 0"));
+
+    await locked(await app("GET", "/staff"));
+  });
+
+  it.each(["signs out", "is deactivated", "has the tablet revoked"])("the manager %s: the token stops working", async (what) => {
+    const { app, tablet, session, venueId, manager, managerEmail } = await unlocked();
+    expect((await app("GET", "/staff")).status).toBe(200);
+
+    if (what === "signs out") await call("POST", "/auth/sign-out", { headers: headers(tablet, session), body: {} });
+    if (what === "is deactivated") await cafeDo(venueId).deactivateStaff(manager.id);
+    if (what === "has the tablet revoked") {
+      const devices = await json<{ devices: Array<{ id: string; name: string; status: string }> }>(await admin("GET", "/admin/api/devices", managerEmail));
+      const phone = devices.devices.find((d) => d.status === "paired")!;
+      await admin("POST", `/admin/api/devices/${phone.id}/revoke`, managerEmail, {});
+    }
+
+    await locked(await app("GET", "/staff"));
+  });
+});
