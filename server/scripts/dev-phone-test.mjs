@@ -139,16 +139,32 @@ async function choose(userId, pin) {
   await signOut(session);
 }
 /** Make sure `person` signs in with `pin`, not temporary. `reset` sets a temporary PIN (null: not possible). */
-async function ensurePin(userId, pin, reset) {
+/**
+ * Make sure `name` signs in with `pin`, not temporary. `reset` sets a temporary PIN (null: not
+ * possible, a manager). Returns false, after a warning, when a manager's PIN cannot be put right:
+ * the rest of the setup still runs (the other people can be tested).
+ */
+async function ensurePin(name, userId, pin, reset) {
   const known = await signIn(userId, pin);
-  if (known.ok && !known.mustChangePin) return signOut(known); // already right: nothing to do
-  if (!known.ok) {
-    const temporary = await signIn(userId, TEMPORARY); // left over from an interrupted run?
-    if (temporary.ok && temporary.mustChangePin) return choose(userId, pin);
+  if (known.ok && !known.mustChangePin) {
+    await signOut(known); // already right: nothing to do
+    return true;
   }
-  if (reset === null) stop(`${userId}'s PIN is not the one in the guide, and only the developer can reset a manager (npm run new-manager adds a new one).`);
+  if (!known.ok && known.error !== "LOCKED") {
+    const temporary = await signIn(userId, TEMPORARY); // left over from an interrupted run?
+    if (temporary.ok && temporary.mustChangePin) {
+      await choose(userId, pin);
+      return true;
+    }
+  }
+  if (reset === null) {
+    const why = known.error === "LOCKED" ? "is locked for a few minutes (too many wrong PINs; try again later)" : "has a PIN that is not the one in this guide (it was changed)";
+    console.log(`! ${name} ${why}. Only the developer can reset a manager; ${name} can still sign in with their own PIN.`);
+    return false;
+  }
   await reset(TEMPORARY);
   await choose(userId, pin);
+  return true;
 }
 
 const staff = (await admin("GET", "/staff")).staff;
@@ -158,21 +174,22 @@ for (const [name, pin] of [["Hana", "1234"], ["Abel", "5678"]]) {
     person = (await admin("POST", "/staff", { name, role: "waiter", pin: TEMPORARY })).staff;
     await choose(person.id, pin);
   } else {
-    await ensurePin(person.id, pin, (temporary) => admin("POST", `/staff/${person.id}/pin`, { pin: temporary }));
+    await ensurePin(name, person.id, pin, (temporary) => admin("POST", `/staff/${person.id}/pin`, { pin: temporary }));
   }
 }
 // Only the developer adds managers (D-97): through the installer route. A manager's PIN cannot be
 // reset from the dashboard, so an existing Meron is only checked.
+let meronOk = true;
 const meron = staff.find((s) => s.name === "Meron" && s.active);
 if (meron === undefined) {
   const venueId = (await admin("GET", "/me")).venue.id;
   const added = await must("POST", `/installer/venues/${venueId}/managers`, { name: "Meron", email: "meron@dev-cafe.example", pin: TEMPORARY }, installer);
   await choose(added.manager.id, "246810");
 } else {
-  await ensurePin(meron.id, "246810", null);
+  meronOk = await ensurePin("Meron", meron.id, "246810", null);
 }
 if (helper !== null) await admin("POST", `/devices/${helper.id}/revoke`, {});
-console.log("✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager, PIN 246810)");
+console.log(`✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager, ${meronOk ? "PIN 246810" : "her own PIN, see above"})`);
 
 // Amharic names too (F4b), so both names show; added to an existing test café when missing.
 let food = (await admin("GET", "/categories")).categories.find((c) => c.nameEn === "Food");
@@ -207,7 +224,7 @@ const ip = addresses[0] ?? "<PC-IP>";
 console.log(`
 ==================================================================
   PHONE PAIRING CODE:     ${phone.pairingCode.code}      (works for 10 minutes)
-  Waiters: Hana PIN 1234, Abel PIN 5678     Manager: Meron PIN 246810
+  Waiters: Hana PIN 1234, Abel PIN 5678     Manager: Meron ${meronOk ? "PIN 246810" : "(own PIN)"}
 
   KITCHEN PAIRING CODE:   ${kitchenTablet.pairingCode.code}      (a 2nd phone/tablet = kitchen screen)
 ==================================================================
