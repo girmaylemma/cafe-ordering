@@ -49,3 +49,13 @@ String errorText(AppLocalizations t, String code, {Duration? retryAfter}) {
     _ => t.errorUnknown(code),
   };
 }
+
+/// Error texts for Management: a wrong PASSWORD is not a wrong PIN (the PIN texts would mislead).
+String managementErrorText(AppLocalizations t, String code, {Duration? retryAfter}) => switch (code) {
+      'INVALID_CREDENTIALS' => t.errorWrongPassword,
+      'LOCKED' => t.errorPasswordLocked(retryAfter == null ? 5 : (retryAfter.inSeconds / 60).ceil().clamp(1, 60)),
+      'NO_PASSWORD' => t.errorNoPassword,
+      'MANAGEMENT_LOCKED' => t.errorManagementLocked,
+      'FORBIDDEN' => t.errorForbidden,
+      _ => errorText(t, code, retryAfter: retryAfter),
+    };

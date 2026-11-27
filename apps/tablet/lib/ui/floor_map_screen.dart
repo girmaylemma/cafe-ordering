@@ -11,6 +11,7 @@ import '../providers.dart';
 import '../session/providers.dart';
 import 'choose_pin_screen.dart';
 import 'language_button.dart';
+import 'management_unlock.dart';
 import '../sync/connection.dart';
 import '../sync/outbox.dart';
 import '../l10n/l10n.dart';
@@ -69,6 +70,9 @@ class _FloorMapScreenState extends ConsumerState<FloorMapScreen> {
             key: const Key('floor-menu'),
             itemBuilder: (_) => [
               PopupMenuItem<void>(onTap: () => showChangePinDialog(context, widget.user), child: Text(context.l10n.floorChangePin)),
+              // Managers only (the server refuses others anyway); the password is asked once per sign-in (M2).
+              if (widget.user.role == 'manager')
+                PopupMenuItem<void>(onTap: () => openManagement(context, ref), child: Text(context.l10n.floorManagement)),
             ],
           ),
           IconButton(

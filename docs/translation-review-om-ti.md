@@ -41,7 +41,7 @@
 | `pinNew` | New PIN | Choose / change PIN: label of the new PIN field. | PIN haaraa |  | ሓድሽ ፒን |  |
 | `pinCurrent` | Current PIN | Change my PIN: label of the field for the PIN used now. | PIN ammaa |  | ናይ ሕጂ ፒን |  |
 
-## Part 2: every text (154)
+## Part 2: every text (181)
 
 | Key | English | Where | Afaan Oromoo | Correction | Tigrinya | Correction |
 |---|---|---|---|---|---|---|
@@ -199,3 +199,30 @@
 | `pinChanged` | Your PIN was changed. | Change my PIN: shown after a successful change. | PIN kee jijjiirameera. |  | ፒንኩም ተቐይሩ። |  |
 | `errorSamePin` | Choose a PIN different from the one you were given. | Choose / change PIN: the new PIN is the same as the current one. | PIN siif kenname irraa adda kan ta'e filadhu. |  | ካብቲ ዝተዋህበኩም ፒን ዝተፈልየ ምረጹ። |  |
 | `errorPinChangeRequired` | Choose your own PIN first. | Any screen: the server needs the person to choose their own PIN first. | Dursa PIN mataa keetii filadhu. |  | ቅድም ናይ ባዕልኹም ፒን ምረጹ። |  |
+| `floorManagement` | Management | Floor map menu (managers only): open Management (M2). | Bulchiinsa |  | ምሕደራ |  |
+| `unlockTitle` | Open Management | Password prompt title before Management. | Bulchiinsa bani |  | ምሕደራ ክፈት |  |
+| `unlockHelp` | Type your password once. Management stays open until you sign out. | Password prompt: why and for how long. | Jecha icciitii kee yeroo tokko barreessi. Hanga ati baatutti bulchiinsi banaa ta'a. |  | ቃል ምሕላፍኩም ሓንሳእ ጸሓፉ። ክሳብ ትወጹ ምሕደራ ክፉት ይጸንሕ። |  |
+| `passwordLabel` | Password | Password prompt: the password field. | Jecha icciitii |  | ቃል ምሕላፍ |  |
+| `passwordShow` | Show password | Password prompt: show what was typed. | Jecha icciitii agarsiisi |  | ቃል ምሕላፍ ኣርኢ |  |
+| `unlockButton` | Open | Password prompt: the open button. | Bani |  | ክፈት |  |
+| `errorWrongPassword` | Wrong password. Try again. | Password prompt: the password was wrong. | Jecha icciitii dogoggoraa. Irra deebi'ii yaali. |  | ጌጋ ቃል ምሕላፍ። እንደገና ፈትኑ። |  |
+| `errorPasswordLocked` | Too many wrong passwords. Try again in {minutes} minutes. | Password prompt: locked after 5 wrong passwords. | Jechi icciitii dogoggoraa baay'ee galeera. Daqiiqaa {minutes} booda irra deebi'ii yaali. |  | ብዙሕ ጌጋ ቃላት ምሕላፍ። ድሕሪ {minutes} ደቒቕ እንደገና ፈትኑ። |  |
+| `errorNoPassword` | Set your password first: dashboard → Settings → Your password. | Password prompt: the manager has no password yet. | Dursa jecha icciitii kee qopheessi: daashboordii → Settings → Your password. |  | ቅድም ቃል ምሕላፍኩም ኣዳልዉ፦ ዳሽቦርድ → Settings → Your password። |  |
+| `errorManagementLocked` | Management locked. Type your password again. | Any Management screen: the unlock ended (e.g. signed out elsewhere). | Bulchiinsi cufameera. Jecha icciitii kee irra deebi'ii barreessi. |  | ምሕደራ ተዓጽዩ። ቃል ምሕላፍኩም እንደገና ጸሓፉ። |  |
+| `errorForbidden` | You don't have permission to do that. | Management: the server refused this action (e.g. another manager). | Kana gochuuf hayyama hin qabdu. |  | ነዚ ንምግባር ፍቓድ የብልኩምን። |  |
+| `staffTitle` | Staff | Staff screen title. | Hojjettoota |  | ሰራሕተኛታት |  |
+| `staffAddWaiter` | Add waiter | Staff screen: heading and button to add a waiter. | Tajaajilaa dabali |  | ኣሳላፊ ወስኽ |  |
+| `staffName` | Name | Add waiter: the name field. | Maqaa |  | ስም |  |
+| `staffTemporaryPin` | Temporary PIN (4–6 digits) | Add waiter / reset PIN: the PIN field (the person chooses their own at sign-in). | PIN yeroo (lakkoofsa 4–6) |  | ግዝያዊ ፒን (4–6 ኣሃዝ) |  |
+| `staffAdd` | Add | Add waiter: the confirm button. | Itti dabali |  | ወስኽ |  |
+| `staffAdded` | {name} was added. They choose their own PIN at their first sign-in. | Staff screen: a waiter was added. | {name} dabalameera. Yeroo jalqabaa seenan PIN mataa isaanii filatu. |  | {name} ተወሲኹ። ኣብ ቀዳማይ ምእታዎም ናይ ባዕሎም ፒን ይመርጹ። |  |
+| `staffResetPin` | Reset PIN | Staff screen: give a waiter a new temporary PIN. | PIN haaromsi |  | ፒን ሓድሽ ግበር |  |
+| `staffResetPinTitle` | Reset {name}'s PIN | Reset PIN dialog title. | PIN {name} haaromsi |  | ፒን {name} ሓድሽ ግበር |  |
+| `staffPinReset` | New temporary PIN for {name}. | Staff screen: a waiter's PIN was reset. | {name}f PIN yeroo haaraan qophaa'eera. |  | ን{name} ሓድሽ ግዝያዊ ፒን ተዳልዩ። |  |
+| `staffDeactivate` | Deactivate | Staff screen: deactivate a waiter (never deleted). | Hojii irraa baasi |  | ኣቋርጽ |  |
+| `staffDeactivateConfirm` | Deactivate {name}? They are signed out at once. | Deactivate dialog: confirm. | {name} hojii irraa baasuu? Battaluma sana ni ba'u. |  | {name} ይቋረጽ? ብኡንብኡ ካብ ሲስተም ይወጹ። |  |
+| `staffDeactivated` | {name} was deactivated. | Staff screen: a waiter was deactivated. | {name} hojii irraa ba'eera. |  | {name} ተቋሪጹ። |  |
+| `roleWaiter` | Waiter | Staff screen: role. | Tajaajilaa |  | ኣሳላፊ |  |
+| `roleManager` | Manager | Staff screen: role. | Hoji-gaggeessaa |  | ኣመሓዳሪ |  |
+| `staffInactive` | Inactive | Staff screen: a deactivated person. | Hojii irra hin jiru |  | ዘይንጡፍ |  |
+| `staffCafeDefault` | Café default | Staff screen: the person follows the café's language. | Afaan kaafee |  | ቋንቋ ካፌ |  |

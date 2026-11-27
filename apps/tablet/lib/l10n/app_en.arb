@@ -776,5 +776,143 @@
   "errorPinChangeRequired": "Choose your own PIN first.",
   "@errorPinChangeRequired": {
     "description": "Any screen: the server needs the person to choose their own PIN first."
+  },
+  "floorManagement": "Management",
+  "@floorManagement": {
+    "description": "Floor map menu (managers only): open Management (M2)."
+  },
+  "unlockTitle": "Open Management",
+  "@unlockTitle": {
+    "description": "Password prompt title before Management."
+  },
+  "unlockHelp": "Type your password once. Management stays open until you sign out.",
+  "@unlockHelp": {
+    "description": "Password prompt: why and for how long."
+  },
+  "passwordLabel": "Password",
+  "@passwordLabel": {
+    "description": "Password prompt: the password field."
+  },
+  "passwordShow": "Show password",
+  "@passwordShow": {
+    "description": "Password prompt: show what was typed."
+  },
+  "unlockButton": "Open",
+  "@unlockButton": {
+    "description": "Password prompt: the open button."
+  },
+  "errorWrongPassword": "Wrong password. Try again.",
+  "@errorWrongPassword": {
+    "description": "Password prompt: the password was wrong."
+  },
+  "errorPasswordLocked": "Too many wrong passwords. Try again in {minutes} minutes.",
+  "@errorPasswordLocked": {
+    "description": "Password prompt: locked after 5 wrong passwords.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "errorNoPassword": "Set your password first: dashboard → Settings → Your password.",
+  "@errorNoPassword": {
+    "description": "Password prompt: the manager has no password yet."
+  },
+  "errorManagementLocked": "Management locked. Type your password again.",
+  "@errorManagementLocked": {
+    "description": "Any Management screen: the unlock ended (e.g. signed out elsewhere)."
+  },
+  "errorForbidden": "You don't have permission to do that.",
+  "@errorForbidden": {
+    "description": "Management: the server refused this action (e.g. another manager)."
+  },
+  "staffTitle": "Staff",
+  "@staffTitle": {
+    "description": "Staff screen title."
+  },
+  "staffAddWaiter": "Add waiter",
+  "@staffAddWaiter": {
+    "description": "Staff screen: heading and button to add a waiter."
+  },
+  "staffName": "Name",
+  "@staffName": {
+    "description": "Add waiter: the name field."
+  },
+  "staffTemporaryPin": "Temporary PIN (4–6 digits)",
+  "@staffTemporaryPin": {
+    "description": "Add waiter / reset PIN: the PIN field (the person chooses their own at sign-in)."
+  },
+  "staffAdd": "Add",
+  "@staffAdd": {
+    "description": "Add waiter: the confirm button."
+  },
+  "staffAdded": "{name} was added. They choose their own PIN at their first sign-in.",
+  "@staffAdded": {
+    "description": "Staff screen: a waiter was added.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "staffResetPin": "Reset PIN",
+  "@staffResetPin": {
+    "description": "Staff screen: give a waiter a new temporary PIN."
+  },
+  "staffResetPinTitle": "Reset {name}'s PIN",
+  "@staffResetPinTitle": {
+    "description": "Reset PIN dialog title.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "staffPinReset": "New temporary PIN for {name}.",
+  "@staffPinReset": {
+    "description": "Staff screen: a waiter's PIN was reset.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "staffDeactivate": "Deactivate",
+  "@staffDeactivate": {
+    "description": "Staff screen: deactivate a waiter (never deleted)."
+  },
+  "staffDeactivateConfirm": "Deactivate {name}? They are signed out at once.",
+  "@staffDeactivateConfirm": {
+    "description": "Deactivate dialog: confirm.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "staffDeactivated": "{name} was deactivated.",
+  "@staffDeactivated": {
+    "description": "Staff screen: a waiter was deactivated.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roleWaiter": "Waiter",
+  "@roleWaiter": {
+    "description": "Staff screen: role."
+  },
+  "roleManager": "Manager",
+  "@roleManager": {
+    "description": "Staff screen: role."
+  },
+  "staffInactive": "Inactive",
+  "@staffInactive": {
+    "description": "Staff screen: a deactivated person."
+  },
+  "staffCafeDefault": "Café default",
+  "@staffCafeDefault": {
+    "description": "Staff screen: the person follows the café's language."
   }
 }
