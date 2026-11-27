@@ -59,6 +59,28 @@ class StaffDownload {
   final String? language;
 }
 
+/// The three keys a management call needs (M2): the tablet, the PIN session, the management token.
+typedef ManagementKeys = ({String device, String session, String management});
+
+/// One person on the Staff screen (M2). No PIN data ever comes from the server.
+class StaffEntry {
+  const StaffEntry({required this.id, required this.name, required this.role, required this.active, this.language});
+  factory StaffEntry.fromJson(Map<String, dynamic> json) => StaffEntry(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        role: json['role'] as String,
+        active: json['active'] as bool,
+        language: json['language'] as String?,
+      );
+  final String id;
+  final String name;
+  final String role;
+  final bool active;
+
+  /// Their own language, or null when they follow the café's.
+  final String? language;
+}
+
 class SessionResult {
   const SessionResult({required this.sessionToken, required this.user, this.mustChangePin = false});
   final String sessionToken;
@@ -125,6 +147,34 @@ class ApiClient {
         deviceToken: deviceToken, sessionToken: sessionToken, body: {'currentPin': currentPin, 'newPin': newPin});
   }
 
+  // ---------- Management (M2, D-100): the manager's password unlocks it once per sign-in ----------
+
+  /// Returns the management token (keep it in memory only) and when it expires (with the session).
+  Future<({String token, DateTime expiresAt})> unlockManagement(String deviceToken, String sessionToken, String password) async {
+    final json = await _send('POST', '/app/admin/unlock', deviceToken: deviceToken, sessionToken: sessionToken, body: {'password': password});
+    return (token: json['managementToken'] as String, expiresAt: DateTime.fromMillisecondsSinceEpoch(json['expiresAt'] as int));
+  }
+
+  Future<List<StaffEntry>> managementStaff(ManagementKeys keys) async {
+    final json = await _send('GET', '/app/admin/staff', deviceToken: keys.device, sessionToken: keys.session, managementToken: keys.management);
+    return [for (final s in json['staff'] as List) StaffEntry.fromJson(s as Map<String, dynamic>)];
+  }
+
+  Future<void> addWaiter(ManagementKeys keys, String name, String pin) async {
+    await _send('POST', '/app/admin/staff',
+        deviceToken: keys.device, sessionToken: keys.session, managementToken: keys.management, body: {'name': name, 'role': 'waiter', 'pin': pin});
+  }
+
+  Future<void> resetStaffPin(ManagementKeys keys, String staffId, String pin) async {
+    await _send('POST', '/app/admin/staff/${Uri.encodeComponent(staffId)}/pin',
+        deviceToken: keys.device, sessionToken: keys.session, managementToken: keys.management, body: {'pin': pin});
+  }
+
+  Future<void> deactivateStaff(ManagementKeys keys, String staffId) async {
+    await _send('POST', '/app/admin/staff/${Uri.encodeComponent(staffId)}/deactivate',
+        deviceToken: keys.device, sessionToken: keys.session, managementToken: keys.management, body: const {});
+  }
+
   Future<void> signOut(String deviceToken, String sessionToken) async {
     await _send('POST', '/auth/sign-out', deviceToken: deviceToken, sessionToken: sessionToken, body: const {});
   }
@@ -146,10 +196,12 @@ class ApiClient {
     String path, {
     String? deviceToken,
     String? sessionToken,
+    String? managementToken,
     Map<String, Object?>? body,
   }) async {
     final request = http.Request(method, _base.resolve(path));
     if (deviceToken != null) request.headers['Authorization'] = 'Bearer $deviceToken';
+    if (managementToken != null) request.headers['X-Management-Token'] = managementToken;
     if (sessionToken != null) request.headers['X-Staff-Session'] = sessionToken;
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
