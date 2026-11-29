@@ -16,6 +16,7 @@ import '../data/database.dart';
 import '../l10n/l10n.dart';
 import '../providers.dart';
 import '../sync/connection.dart';
+import 'void_requests.dart';
 import 'work_session.dart';
 
 /// Which device and which person are active. The work session depends ONLY on this, so a small
@@ -82,6 +83,17 @@ final alertsProvider = StreamProvider<Alert>((ref) async* {
 final kitchenFlashProvider = StreamProvider<KitchenFlash>((ref) async* {
   final alerts = (await ref.watch(workSessionProvider.future))?.kitchenAlerts;
   if (alerts != null) yield* alerts.flashes;
+});
+
+/// The void requests waiting for this phone (D-101): all of them for a manager, my own for a waiter.
+final voidRequestsProvider = StreamProvider<List<VoidRequest>>((ref) async* {
+  final work = await ref.watch(workSessionProvider.future);
+  if (work == null) {
+    yield const [];
+    return;
+  }
+  yield work.voidRequests.waiting;
+  yield* work.voidRequests.changes;
 });
 
 final linkStateProvider = StreamProvider<LinkState>((ref) async* {

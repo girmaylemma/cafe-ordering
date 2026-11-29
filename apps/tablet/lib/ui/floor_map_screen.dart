@@ -11,6 +11,7 @@ import '../providers.dart';
 import '../session/providers.dart';
 import 'choose_pin_screen.dart';
 import 'language_button.dart';
+import 'approvals_screen.dart';
 import 'staff_screen.dart';
 import '../sync/connection.dart';
 import '../sync/outbox.dart';
@@ -48,6 +49,7 @@ class _FloorMapScreenState extends ConsumerState<FloorMapScreen> {
       areas.putIfAbsent(t.area ?? context.l10n.floorDefaultArea, () => []).add(t);
     }
 
+    final approvals = widget.user.role == 'manager' ? (ref.watch(voidRequestsProvider).value?.length ?? 0) : 0;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.user.name),
@@ -68,11 +70,21 @@ class _FloorMapScreenState extends ConsumerState<FloorMapScreen> {
           ),
           PopupMenuButton<void>(
             key: const Key('floor-menu'),
+            // A manager sees at once that something waits for them (D-101).
+            icon: Badge(isLabelVisible: approvals > 0, label: Text('$approvals'), child: const Icon(Icons.more_vert)),
             itemBuilder: (_) => [
-              PopupMenuItem<void>(onTap: () => showChangePinDialog(context, widget.user), child: Text(context.l10n.floorChangePin)),
+              // A manager's PIN has no use any more (D-101): they sign in with their password.
+              if (widget.user.role != 'manager')
+                PopupMenuItem<void>(onTap: () => showChangePinDialog(context, widget.user), child: Text(context.l10n.floorChangePin)),
               // Managers only (the server refuses others anyway): they signed in with their password (D-100).
-              if (widget.user.role == 'manager')
+              if (widget.user.role == 'manager') ...[
+                PopupMenuItem<void>(
+                  key: const Key('floor-approvals'),
+                  onTap: () => openApprovals(context),
+                  child: Text(context.l10n.floorApprovals(approvals)),
+                ),
                 PopupMenuItem<void>(onTap: () => openManagement(context), child: Text(context.l10n.floorManagement)),
+              ],
             ],
           ),
           IconButton(

@@ -14,6 +14,7 @@ import '../texts.dart';
 import 'order_screen.dart';
 import 'void_dialog.dart';
 import 'dish_name.dart';
+import '../session/void_requests.dart';
 
 final _linesProvider = StreamProvider.family<List<OrderLine>, String>((ref, tableId) => ref.watch(databaseProvider).watchLines(tableId));
 final _tableProvider = StreamProvider.family<CafeTable?, String>((ref, tableId) => ref.watch(databaseProvider).watchTable(tableId));
@@ -49,6 +50,8 @@ class TableScreen extends ConsumerWidget {
     }
 
     final sessionId = table?.sessionId;
+    // The items with a waiting void request (D-101), shown on their line.
+    final requested = {for (final r in ref.watch(voidRequestsProvider).value ?? const <VoidRequest>[]) r.itemId};
     return Scaffold(
       appBar: AppBar(
         title: Text(table?.name ?? ''),
@@ -73,7 +76,8 @@ class TableScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
                     child: Text(round == null ? context.l10n.tableNewRound : context.l10n.commonRound(round), style: Theme.of(context).textTheme.titleMedium),
                   ),
-                  for (final l in items) _LineTile(key: Key('line-${l.id}'), line: l, onTap: () => _lineActions(context, ref, l)),
+                  for (final l in items)
+                    _LineTile(key: Key('line-${l.id}'), line: l, voidRequested: requested.contains(l.id), onTap: () => _lineActions(context, ref, l)),
                 ],
               ],
             ),
@@ -92,12 +96,21 @@ class TableScreen extends ConsumerWidget {
 
   // ---------- one item ----------
 
+  VoidRequest? _waitingRequest(WidgetRef ref, String itemId) {
+    for (final r in ref.read(voidRequestsProvider).value ?? const <VoidRequest>[]) {
+      if (r.itemId == itemId) return r;
+    }
+    return null;
+  }
+
   Future<void> _lineActions(BuildContext context, WidgetRef ref, OrderLine line) async {
     // What is possible depends on where the item is. The server checks again: these are only offers.
+    // A waiting void request (D-101): it can be taken back, not asked again.
+    final request = _waitingRequest(ref, line.id);
     final actions = switch ((line.sync, line.state)) {
       ('needs_attention', _) => [_LineAction.orderAgain, _LineAction.dismiss],
       ('sent', 'sent') => [_LineAction.cancel],
-      ('sent', 'accepted' || 'ready') => [_LineAction.delivered, _LineAction.voidItem],
+      ('sent', 'accepted' || 'ready') => [_LineAction.delivered, request == null ? _LineAction.voidItem : _LineAction.cancelVoidRequest],
       _ => const <_LineAction>[], // on its way, or finished
     };
     if (actions.isEmpty) return;
@@ -124,6 +137,8 @@ class TableScreen extends ConsumerWidget {
         await _run(context, ref, (c) => c.cancel(line.id));
       case _LineAction.voidItem:
         await _void(context, ref, line);
+      case _LineAction.cancelVoidRequest:
+        if (request != null) await _run(context, ref, (c) => c.cancelVoidRequest(request.id));
       case _LineAction.orderAgain:
         await _orderAgain(context, ref, line);
       case _LineAction.dismiss:
@@ -136,13 +151,17 @@ class TableScreen extends ConsumerWidget {
     final work = await ref.read(workSessionProvider.future);
     if (work == null || !context.mounted) return;
     final me = ref.read(currentUserProvider);
-    await showVoidDialog(
+    final manager = me != null && _approverRoles.contains(me.role);
+    final done = await showVoidDialog(
       context,
       itemName: primaryName(line.nameEn, line.nameAm, Localizations.localeOf(context).languageCode),
-      signedInAsManager: me != null && _approverRoles.contains(me.role),
-      managers: [for (final s in work.staff) if (_approverRoles.contains(s.role)) s],
-      send: (reason, approval) => work.commands.voidItem(line.id, reason: reason, approval: approval),
+      signedInAsManager: manager,
+      // A manager voids directly; a waiter asks the managers (D-101).
+      send: (reason) => manager ? work.commands.voidItem(line.id, reason: reason) : work.commands.requestVoid(line.id, reason: reason),
     );
+    if (done && !manager && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.voidRequestSent)));
+    }
   }
 
   /// The whole refused round goes into a new draft (new ids); sending it replaces the old one.
@@ -245,6 +264,7 @@ enum _LineAction {
   delivered(Icons.check_circle),
   cancel(Icons.cancel),
   voidItem(Icons.block),
+  cancelVoidRequest(Icons.undo),
   orderAgain(Icons.replay),
   dismiss(Icons.delete_outline);
 
@@ -255,6 +275,7 @@ enum _LineAction {
         delivered => t.lineActionDelivered,
         cancel => t.lineActionCancel,
         voidItem => t.lineActionVoid,
+        cancelVoidRequest => t.lineActionCancelVoidRequest,
         orderAgain => t.lineActionOrderAgain,
         dismiss => t.lineActionDismiss,
       };
@@ -275,8 +296,11 @@ enum _TableAction {
 }
 
 class _LineTile extends StatelessWidget {
-  const _LineTile({super.key, required this.line, required this.onTap});
+  const _LineTile({super.key, required this.line, required this.voidRequested, required this.onTap});
   final OrderLine line;
+
+  /// A void request of this item waits for a manager (D-101).
+  final bool voidRequested;
   final VoidCallback onTap;
 
   @override
@@ -290,6 +314,7 @@ class _LineTile extends StatelessWidget {
       'queued' => (context.l10n.lineWaitingInternet, scheme.error),
       'sending' => (context.l10n.lineSending, scheme.outline),
       'needs_attention' => (context.l10n.lineNotSent(errorText(context.l10n, line.error ?? 'UNKNOWN')), scheme.error),
+      _ when voidRequested => (context.l10n.voidRequested, scheme.error),
       _ => (_stateLabel(context.l10n, line.state), line.state == 'ready' ? Colors.orange.shade800 : scheme.primary),
     };
 

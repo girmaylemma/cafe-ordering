@@ -10,13 +10,6 @@ import 'dart:async';
 import '../ids.dart';
 import 'connection.dart';
 
-/// A manager's PIN typed on this tablet to approve a void (D-57). Sent once, never stored.
-class ManagerApproval {
-  const ManagerApproval({required this.managerId, required this.managerPin});
-  final String managerId;
-  final String managerPin;
-}
-
 /// What the screen shows after an action: done, or an error code for [errorText].
 class ActionResult {
   const ActionResult.done()
@@ -41,13 +34,17 @@ class TableCommands extends _LiveCommands {
   Future<ActionResult> delivered(String itemId) => _item(itemId, {'type': 'delivered'});
   Future<ActionResult> cancel(String itemId) => _item(itemId, {'type': 'cancel'});
 
-  /// No [approval] means the signed-in user approves it themselves (managers only:
-  /// the server checks the role, never this tablet).
-  Future<ActionResult> voidItem(String itemId, {required String reason, ManagerApproval? approval}) => _item(itemId, {
-        'type': 'void',
-        'reason': reason,
-        if (approval != null) ...{'managerId': approval.managerId, 'managerPin': approval.managerPin},
-      });
+  /// A signed-in manager voids directly (the server checks the role, never this tablet, D-57).
+  Future<ActionResult> voidItem(String itemId, {required String reason}) => _item(itemId, {'type': 'void', 'reason': reason});
+
+  /// A waiter asks the managers to void (D-101); the request waits until a manager answers.
+  Future<ActionResult> requestVoid(String itemId, {required String reason}) =>
+      _send({'type': 'void.request', 'requestId': newId(), 'itemId': itemId, 'reason': reason});
+  Future<ActionResult> cancelVoidRequest(String requestId) => _send({'type': 'void.request.cancel', 'requestId': requestId});
+
+  /// A manager's answer, from their own phone.
+  Future<ActionResult> decideVoid(String requestId, {required bool approve}) =>
+      _send({'type': 'void.decide', 'requestId': requestId, 'approve': approve});
 
   Future<ActionResult> close(String sessionId) => _send({'type': 'session.close', 'sessionId': sessionId});
   Future<ActionResult> move(String sessionId, {required String toTableId}) =>

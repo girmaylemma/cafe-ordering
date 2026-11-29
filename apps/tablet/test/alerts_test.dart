@@ -201,6 +201,39 @@ void main() {
     expect(shown.single.text, 'Table 7 is now yours (from Abebe)');
   });
 
+  group('void requests (D-101)', () {
+    Map<String, dynamic> changed(String status, {String waiterId = 'hana', bool replay = false}) => {
+          'type': 'void.request.changed',
+          if (replay) 'replay': true,
+          'request': {
+            'id': 'vr1', 'itemId': 'b', 'tableId': 't7', 'tableName': 'Table 7', 'waiterId': waiterId, 'waiterName': 'Hana',
+            'nameEn': 'Tibs', 'nameAm': null, 'qty': 2, 'priceSantim': 32000, 'reason': 'spilled', 'status': status,
+            'decidedBy': status == 'waiting' ? null : 'meron', 'decidedByName': status == 'waiting' ? null : 'Meron',
+          },
+        };
+
+    test('the asker hears approved, declined and dropped', () async {
+      await alerts.onPush(changed('approved'));
+      await alerts.onPush(changed('declined'));
+      await alerts.onPush(changed('dropped'));
+      await settle();
+      expect(shown.map((a) => a.text), [
+        'Meron approved: 2× Tibs voided (Table 7)',
+        'Meron declined voiding 2× Tibs (Table 7)',
+        'Void request ended: 2× Tibs (Table 7) changed',
+      ]);
+    });
+
+    test("a manager hears a new request from someone else; nobody hears their own, or the list after a sync", () async {
+      await alerts.onPush(changed('waiting', waiterId: 'abel')); // this phone is a manager's (hana stands in)
+      await alerts.onPush(changed('waiting')); // my own request: I know already
+      await alerts.onPush({'type': 'void.requests', 'requests': [changed('waiting', waiterId: 'abel')['request']]});
+      await settle();
+      expect(shown.map((a) => a.text), ['Hana asks to void 2× Tibs (Table 7)']);
+      expect(output.rings, [AlertSound.soft]);
+    });
+  });
+
   group('alert texts (F4a)', () {
     Future<void> addTibs() => db.addLocalLines([
           OrderLinesCompanion.insert(

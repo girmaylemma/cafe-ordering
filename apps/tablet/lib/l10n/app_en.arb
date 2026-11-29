@@ -89,22 +89,9 @@
   "@errorStaffNotFound": {
     "description": "Hand-over: the chosen waiter was deactivated."
   },
-  "errorManagerPinInvalid": "Wrong manager PIN. Try again.",
-  "@errorManagerPinInvalid": {
-    "description": "Void dialog: the manager typed a wrong PIN."
-  },
   "errorManagerApprovalRequired": "A manager must approve this.",
   "@errorManagerApprovalRequired": {
     "description": "Void dialog: a waiter tried to void without a manager PIN."
-  },
-  "errorManagerLocked": "Manager PIN locked for {minutes} minutes after too many wrong tries.",
-  "@errorManagerLocked": {
-    "description": "Void dialog: the manager's PIN is locked after wrong tries.",
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
   },
   "errorVoidNeedsReason": "Write why the item is voided.",
   "@errorVoidNeedsReason": {
@@ -534,18 +521,6 @@
   "@voidReason": {
     "description": "Void dialog: reason field."
   },
-  "voidManager": "Manager",
-  "@voidManager": {
-    "description": "Void dialog: heading above the manager names."
-  },
-  "voidNoManager": "No manager found. Connect to the internet and try again.",
-  "@voidNoManager": {
-    "description": "Void dialog: no manager names downloaded."
-  },
-  "voidManagerPin": "Manager's 6-digit PIN",
-  "@voidManagerPin": {
-    "description": "Void dialog: PIN field."
-  },
   "voidButton": "Void item",
   "@voidButton": {
     "description": "Void dialog: confirm button."
@@ -906,5 +881,53 @@
   "staffCafeDefault": "Café default",
   "@staffCafeDefault": {
     "description": "Staff screen: the person follows the café's language."
-  }
+  },
+  "alertVoidRequested": "{waiter} asks to void {what} ({table})",
+  "@alertVoidRequested": {
+    "description": "Alert on a manager's phone: a waiter asks for a void (D-101).",
+    "placeholders": {"waiter": {"type": "String"}, "what": {"type": "String"}, "table": {"type": "String"}}
+  },
+  "alertVoidApproved": "{manager} approved: {what} voided ({table})",
+  "@alertVoidApproved": {
+    "description": "Alert to the waiter who asked: a manager approved the void.",
+    "placeholders": {"manager": {"type": "String"}, "what": {"type": "String"}, "table": {"type": "String"}}
+  },
+  "alertVoidDeclined": "{manager} declined voiding {what} ({table})",
+  "@alertVoidDeclined": {
+    "description": "Alert to the waiter who asked: a manager declined the void.",
+    "placeholders": {"manager": {"type": "String"}, "what": {"type": "String"}, "table": {"type": "String"}}
+  },
+  "alertVoidDropped": "Void request ended: {what} ({table}) changed",
+  "@alertVoidDropped": {
+    "description": "Alert to the waiter who asked: the item changed (e.g. delivered), so the request ended without a void.",
+    "placeholders": {"what": {"type": "String"}, "table": {"type": "String"}}
+  },
+  "voidAskManager": "Ask a manager",
+  "@voidAskManager": {"description": "Void dialog (waiter): send the request to the managers."},
+  "voidRequestSent": "Sent to the managers. You can keep working.",
+  "@voidRequestSent": {"description": "After a waiter asked for a void."},
+  "voidRequested": "Void requested",
+  "@voidRequested": {"description": "Table screen: on an item whose void waits for a manager."},
+  "lineActionCancelVoidRequest": "Cancel void request",
+  "@lineActionCancelVoidRequest": {"description": "Line menu: take back a waiting void request."},
+  "approvalsTitle": "Approvals",
+  "@approvalsTitle": {"description": "Manager: title of the screen with void requests."},
+  "floorApprovals": "Approvals ({count})",
+  "@floorApprovals": {"description": "Floor map menu (managers): open Approvals; count = how many wait.", "placeholders": {"count": {"type": "int"}}},
+  "approvalsEmpty": "Nothing waiting for approval.",
+  "@approvalsEmpty": {"description": "Approvals screen: no requests."},
+  "approvalsReason": "Reason: {reason}",
+  "@approvalsReason": {"description": "Approvals screen: the waiter's reason.", "placeholders": {"reason": {"type": "String"}}},
+  "approvalsApprove": "Approve",
+  "@approvalsApprove": {"description": "Approvals screen: approve the void."},
+  "approvalsDecline": "Decline",
+  "@approvalsDecline": {"description": "Approvals screen: refuse the void."},
+  "errorVoidRequestExists": "A void request for this item is already waiting.",
+  "@errorVoidRequestExists": {"description": "Error: a second void request for the same item."},
+  "errorRequestDecided": "Another manager already answered this.",
+  "@errorRequestDecided": {"description": "Error: the request was already decided or taken back."},
+  "errorItemChanged": "The item changed, so nothing was voided.",
+  "@errorItemChanged": {"description": "Error: the item was delivered or voided meanwhile."},
+  "errorManagerVoidsDirectly": "Managers void directly.",
+  "@errorManagerVoidsDirectly": {"description": "Error: a manager tried to ask for a void."}
 }

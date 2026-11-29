@@ -85,6 +85,8 @@ class WaiterAlerts {
     if (event != null && event['to'] != 'ready') _cancelReminder(event['itemId'] as String);
     if (push['replay'] == true) return;
     switch (push['type']) {
+      case 'void.request.changed':
+        _onVoidRequest((push['request'] as Map).cast<String, dynamic>());
       case 'event':
         await _onEvent(event!);
       case 'table.transferred':
@@ -116,6 +118,32 @@ class WaiterAlerts {
         _alert(AlertSound.info, t.alertNotReadyYet(table.name, what), table.id);
       case ('item.undone', 'accepted', _):
         _alert(AlertSound.info, t.alertNotAcceptedYet(table.name, what), table.id);
+    }
+  }
+
+  /// D-101: the asker hears the answer; a manager hears a new request from someone else. The list
+  /// sent after a sync (void.requests) never rings: it is what was already waiting.
+  void _onVoidRequest(Map<String, dynamic> r) {
+    final lang = _texts().localeName;
+    final nameEn = r['nameEn'] as String;
+    final nameAm = r['nameAm'] as String?;
+    final other = secondaryName(nameEn, nameAm, lang);
+    final name = primaryName(nameEn, nameAm, lang);
+    final what = other == null ? '${r['qty']}× $name' : '${r['qty']}× $name ($other)';
+    final table = r['tableName'] as String;
+    final tableId = r['tableId'] as String;
+    final manager = r['decidedByName'] as String? ?? '';
+    final t = _texts();
+    final mine = r['waiterId'] == myUserId;
+    switch ((r['status'], mine)) {
+      case ('waiting', false):
+        _alert(AlertSound.soft, t.alertVoidRequested(r['waiterName'] as String, what, table), tableId);
+      case ('approved', true):
+        _alert(AlertSound.info, t.alertVoidApproved(manager, what, table), tableId);
+      case ('declined', true):
+        _alert(AlertSound.info, t.alertVoidDeclined(manager, what, table), tableId);
+      case ('dropped', true):
+        _alert(AlertSound.info, t.alertVoidDropped(what, table), tableId);
     }
   }
 
