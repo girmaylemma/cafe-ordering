@@ -7,7 +7,8 @@ import '../auth/auth_controller.dart';
 import '../l10n/l10n.dart';
 import '../texts.dart';
 
-/// Waiter sign-in: tap your name, type your PIN (checked only by the server, D-10).
+/// Sign-in: tap your name, then a waiter types their PIN and a manager their password (D-100).
+/// Both are checked only by the server (D-10).
 class PinScreen extends ConsumerStatefulWidget {
   const PinScreen({super.key, required this.state});
   final NeedsSignIn state;
@@ -19,8 +20,11 @@ class PinScreen extends ConsumerStatefulWidget {
 class _PinScreenState extends ConsumerState<PinScreen> {
   late Future<List<StaffMember>> _staff;
   StaffMember? _selected;
-  final _pin = TextEditingController();
+  final _pin = TextEditingController(); // the PIN, or a manager's password
   bool _busy = false;
+  bool _showPassword = false;
+
+  bool get _isManager => _selected?.role == 'manager';
 
   @override
   void initState() {
@@ -38,9 +42,11 @@ class _PinScreenState extends ConsumerState<PinScreen> {
     final user = _selected;
     if (user == null || _busy) return;
     setState(() => _busy = true);
-    final pin = _pin.text;
-    _pin.clear(); // never leave a PIN on screen, whatever happens
-    await ref.read(authControllerProvider.notifier).signIn(user.id, pin);
+    final secret = _pin.text;
+    _pin.clear(); // never leave a PIN or password on screen, whatever happens
+    _showPassword = false;
+    final auth = ref.read(authControllerProvider.notifier);
+    await (_isManager ? auth.signInWithPassword(user.id, secret) : auth.signIn(user.id, secret));
     if (mounted) setState(() => _busy = false);
   }
 
@@ -81,7 +87,11 @@ class _PinScreenState extends ConsumerState<PinScreen> {
                       child: ListTile(
                         title: Text(s.name, style: const TextStyle(fontSize: 22)),
                         minTileHeight: 64, // big touch targets (design §5)
-                        onTap: () => setState(() => _selected = s),
+                        onTap: () => setState(() {
+                          _selected = s;
+                          _pin.clear();
+                          _showPassword = false;
+                        }),
                       ),
                     ),
                 ],
@@ -100,21 +110,47 @@ class _PinScreenState extends ConsumerState<PinScreen> {
       children: [
         Text(_selected!.name, style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
         const SizedBox(height: 16),
-        TextField(
-          key: const Key('pin'),
-          controller: _pin,
-          autofocus: true,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 32, letterSpacing: 12),
-          decoration: InputDecoration(border: const OutlineInputBorder(), labelText: context.l10n.pinLabel),
-          onSubmitted: (_) => _signIn(),
-        ),
+        if (_isManager) ...[
+          TextField(
+            key: const Key('password'),
+            controller: _pin,
+            autofocus: true,
+            obscureText: !_showPassword,
+            // A phone keyboard must never change a password while it is typed.
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.visiblePassword,
+            decoration: InputDecoration(border: const OutlineInputBorder(), labelText: context.l10n.passwordLabel),
+            onSubmitted: (_) => _signIn(),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _showPassword,
+            title: Text(context.l10n.passwordShow),
+            onChanged: (v) => setState(() => _showPassword = v ?? false),
+          ),
+        ] else
+          TextField(
+            key: const Key('pin'),
+            controller: _pin,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 32, letterSpacing: 12),
+            decoration: InputDecoration(border: const OutlineInputBorder(), labelText: context.l10n.pinLabel),
+            onSubmitted: (_) => _signIn(),
+          ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(errorText(context.l10n, error, retryAfter: widget.state.retryAfter), style: TextStyle(color: Theme.of(context).colorScheme.error), textAlign: TextAlign.center),
+          Text(
+            // A wrong password is not a wrong PIN: the PIN texts would mislead a manager.
+            (_isManager ? managementErrorText : errorText)(context.l10n, error, retryAfter: widget.state.retryAfter),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            textAlign: TextAlign.center,
+          ),
         ],
         const SizedBox(height: 24),
         FilledButton(onPressed: _busy ? null : _signIn, child: Padding(padding: const EdgeInsets.all(12), child: Text(context.l10n.pinSignIn))),

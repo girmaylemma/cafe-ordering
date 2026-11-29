@@ -46,6 +46,7 @@ String errorText(AppLocalizations t, String code, {Duration? retryAfter}) {
     'MENU_ITEM_NOT_FOUND' => t.errorMenuItemNotFound,
     'SAME_PIN' => t.errorSamePin,
     'PIN_CHANGE_REQUIRED' => t.errorPinChangeRequired,
+    'USE_PASSWORD' => t.errorUsePassword,
     _ => t.errorUnknown(code),
   };
 }

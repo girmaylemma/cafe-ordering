@@ -97,6 +97,66 @@ void main() {
     await unmountAndFlush(tester);
   });
 
+  testWidgets('a manager signs in with the password, not the PIN (D-100)', (tester) async {
+    final store = MemoryCredentialStore();
+    await store.saveDevice(PairedDevice.fromJson('t', waiterDevice));
+    final api = fakeApi({
+      'GET /staff': (_) => (200, {'staff': [{'id': 'meron', 'name': 'Meron', 'role': 'manager'}]}),
+      'POST /auth/password': (body) => body['password'] == 'dev-pass-123!'
+          ? (200, {'sessionToken': 's', 'user': {'id': 'meron', 'name': 'Meron', 'role': 'manager'}, 'expiresAt': 1})
+          : (401, {'error': 'INVALID_CREDENTIALS'}),
+    });
+    await pumpApp(tester, api, store);
+
+    await tester.tap(find.text('Meron'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pin')), findsNothing);
+    final password = find.byKey(const Key('password'));
+    var field = tester.widget<TextField>(password);
+    // A phone keyboard must not change a password: no autocorrect, no suggestions.
+    expect(field.obscureText, isTrue);
+    expect(field.autocorrect, isFalse);
+    expect(field.enableSuggestions, isFalse);
+    expect(field.keyboardType, TextInputType.visiblePassword);
+    await tester.tap(find.text('Show password'));
+    await tester.pump();
+    expect(tester.widget<TextField>(password).obscureText, isFalse);
+
+    await tester.enterText(password, 'wrong-pass-1!');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong password. Try again.'), findsOneWidget);
+    field = tester.widget<TextField>(password);
+    expect(field.controller!.text, isEmpty); // never left on screen
+    expect(field.obscureText, isTrue); // hidden again
+
+    await tester.enterText(password, 'dev-pass-123!');
+    await tester.tap(find.text('Sign in'));
+    await tester.runAsync(settle);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Meron'), findsOneWidget);
+    await unmountAndFlush(tester);
+  });
+
+  testWidgets('a manager with no password yet is told to ask the developer', (tester) async {
+    final store = MemoryCredentialStore();
+    await store.saveDevice(PairedDevice.fromJson('t', waiterDevice));
+    final api = fakeApi({
+      'GET /staff': (_) => (200, {'staff': [{'id': 'meron', 'name': 'Meron', 'role': 'manager'}]}),
+      'POST /auth/password': (_) => (409, {'error': 'NO_PASSWORD'}),
+    });
+    await pumpApp(tester, api, store);
+
+    await tester.tap(find.text('Meron'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('password')), 'anything-1!');
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('You have no password yet. Ask the developer to set one.'), findsOneWidget);
+    await unmountAndFlush(tester);
+  });
+
   testWidgets('a locked account says how long to wait', (tester) async {
     final store = MemoryCredentialStore();
     await store.saveDevice(PairedDevice.fromJson('t', waiterDevice));

@@ -120,6 +120,32 @@ void main() {
     expect(state.retryAfter, const Duration(minutes: 5));
   });
 
+  test('a manager signs in with the password; no password yet is reported (D-100)', () async {
+    final store = MemoryCredentialStore();
+    await store.saveDevice(PairedDevice.fromJson('t', waiterDevice));
+    var hasPassword = false;
+    final api = ApiClient(
+      MockClient((r) async {
+        if (r.url.path != '/auth/password') return http.Response('{"error":"NOT_FOUND"}', 404);
+        return hasPassword
+            ? http.Response(jsonEncode({'sessionToken': 'msess', 'user': {'id': 'meron', 'name': 'Meron', 'role': 'manager'}, 'expiresAt': 1}), 200)
+            : http.Response(jsonEncode({'error': 'NO_PASSWORD'}), 409);
+      }),
+      Uri.parse('http://server'),
+    );
+    final c = container(api, store);
+    await c.read(authControllerProvider.future);
+
+    await c.read(authControllerProvider.notifier).signInWithPassword('meron', 'dev-pass-123!');
+    expect((c.read(authControllerProvider).value as NeedsSignIn).error, 'NO_PASSWORD');
+    expect(await store.loadSession(), isNull);
+
+    hasPassword = true;
+    await c.read(authControllerProvider.notifier).signInWithPassword('meron', 'dev-pass-123!');
+    expect(c.read(authControllerProvider).value, isA<SignedIn>());
+    expect((await store.loadSession())?.sessionToken, 'msess');
+  });
+
   test('sign-out forgets the session but keeps the tablet paired', () async {
     final store = MemoryCredentialStore();
     await store.saveDevice(PairedDevice.fromJson('t', waiterDevice));

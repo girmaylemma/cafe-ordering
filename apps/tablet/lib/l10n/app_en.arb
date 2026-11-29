@@ -814,9 +814,13 @@
       }
     }
   },
-  "errorNoPassword": "Set your password first: dashboard → Settings → Your password.",
+  "errorNoPassword": "You have no password yet. Ask the developer to set one.",
   "@errorNoPassword": {
-    "description": "Password prompt: the manager has no password yet."
+    "description": "Manager sign-in: the manager has no password yet (only the developer can set one)."
+  },
+  "errorUsePassword": "Managers sign in with their password.",
+  "@errorUsePassword": {
+    "description": "Sign-in screen: a manager tried to sign in with a PIN (managers use their password)."
   },
   "errorManagementLocked": "Management locked. Type your password again.",
   "@errorManagementLocked": {

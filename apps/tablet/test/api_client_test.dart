@@ -79,6 +79,23 @@ void main() {
       expect(jsonDecode(requests.single.body), {'userId': 'hana', 'pin': '1234'});
     });
 
+    test('a manager signs in with the password (D-100)', () async {
+      final (api, requests) = clientWith((_) async => jsonResponse(200, {
+            'sessionToken': 'sess',
+            'user': {'id': 'meron', 'name': 'Meron', 'role': 'manager'},
+            'expiresAt': 1,
+            'mustChangePin': false,
+          }));
+
+      final session = await api.passwordSignIn('tok', 'meron', 'dev-pass-123!');
+
+      expect(session.sessionToken, 'sess');
+      expect(session.user.role, 'manager');
+      expect(requests.single.url.path, '/auth/password');
+      expect(requests.single.headers['authorization'], 'Bearer tok');
+      expect(jsonDecode(requests.single.body), {'userId': 'meron', 'password': 'dev-pass-123!'});
+    });
+
     test('a locked user tells how long to wait', () async {
       final (api, _) = clientWith((_) async => jsonResponse(423, {'error': 'LOCKED', 'retryAfterMs': 240000}));
       expect(
