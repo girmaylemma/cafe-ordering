@@ -111,7 +111,7 @@ export type SignInResult =
       /** Their PIN was set by someone else: choose their own before anything else (M1a). */
       mustChangePin: boolean;
     }
-  | { ok: false; error: "UNAUTHORIZED_DEVICE" | "NOT_A_WAITER_DEVICE" | "INVALID_CREDENTIALS" }
+  | { ok: false; error: "UNAUTHORIZED_DEVICE" | "NOT_A_WAITER_DEVICE" | "INVALID_CREDENTIALS" | "USE_PASSWORD" }
   | { ok: false; error: "LOCKED"; retryAfterMs: number };
 
 type StaffRow = {
@@ -193,6 +193,13 @@ export function completeSignIn(
   p: { device: DeviceRow; userId: string; computedHash: string | null; sessionToken: string; sessionHash: string; now: number },
 ): SignInResult {
   const { device, now } = p;
+  // Managers sign in with their password (D-100): their PIN is typed in front of waiters to approve
+  // voids, so it must never sign them in. Checked before the PIN and never counted; roles are no
+  // secret (the sign-in list shows them).
+  const role = sql
+    .exec<{ role: StaffRole }>("SELECT role FROM staff WHERE id = ? AND venue_id = ? AND active = 1", p.userId, device.venue_id)
+    .toArray()[0]?.role;
+  if (role === "manager") return { ok: false, error: "USE_PASSWORD" };
   const check = checkPin(sql, {
     venueId: device.venue_id,
     userId: p.userId,

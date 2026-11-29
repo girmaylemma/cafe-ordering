@@ -88,6 +88,7 @@ export default {
             case "LOCKED":
               return json(423, { error: result.error, retryAfterMs: result.retryAfterMs });
             case "NOT_A_WAITER_DEVICE":
+            case "USE_PASSWORD":
               return json(403, { error: result.error });
             default:
               return json(401, { error: result.error });

@@ -156,17 +156,18 @@ describe("GET /lines (waiter reload)", () => {
   });
 
   it("the public route gives a signed-in waiter the lines with details as objects", async () => {
-    const { managerEmail, manager } = await newAdminCafe();
+    const { managerEmail } = await newAdminCafe();
+    const hana = await json<{ staff: { id: string } }>(await admin("POST", "/admin/api/staff", managerEmail, { name: "Hana", role: "waiter", pin: "1234" }));
     const token = await pairedWaiterTablet(managerEmail);
     const signIn = await call("POST", "/auth/pin", {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: { userId: manager.id, pin: "123456" },
+      body: { userId: hana.staff.id, pin: "1234" },
     });
     const { sessionToken } = await json<{ sessionToken: string }>(signIn);
-    // The installer's PIN is temporary (M1a): choose one first, as a real first sign-in does.
+    // The manager's PIN is temporary (M1a): choose one first, as a real first sign-in does.
     const chosen = await call("POST", "/auth/pin/change", {
       headers: { Authorization: `Bearer ${token}`, "X-Staff-Session": sessionToken, "Content-Type": "application/json" },
-      body: { currentPin: "123456", newPin: "246802" },
+      body: { currentPin: "1234", newPin: "2468" },
     });
     expect(chosen.status).toBe(200);
 

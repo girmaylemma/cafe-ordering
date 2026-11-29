@@ -128,7 +128,7 @@ describe("refused approvals", () => {
 
 // ---------- lockout (shared with sign-in, D-58) ----------
 describe("manager PIN lockout", () => {
-  it("5 wrong manager PINs on voids lock the manager, also for signing in", async () => {
+  it("5 wrong manager PINs on voids lock the manager's PIN", async () => {
     const { cafe, waiter, itemId } = await setup();
     for (let i = 0; i < 4; i++) {
       expect(await voidVia(waiter, voidMessage(itemId, { managerId: "abebe", managerPin: "000000" }))).toEqual({
@@ -140,13 +140,8 @@ describe("manager PIN lockout", () => {
       ok: false,
       error: "MANAGER_LOCKED",
     });
-    // Even the right PIN is refused now, on voids and on sign-in.
+    // Even the right PIN is refused now. (Managers sign in with their password, D-100: not affected.)
     expect(await voidVia(waiter, voidMessage(itemId))).toMatchObject({ ok: false, error: "MANAGER_LOCKED" });
-    const tablet = await cafe.createDevice({ venueId: VENUE, id: "dev-x", name: "x", kind: "waiter", stationId: null });
-    expect(tablet.ok).toBe(true);
-    const paired = await cafe.completePairing("dev-x");
-    if (!paired.ok) throw new Error(paired.error);
-    expect(await cafe.signIn({ deviceToken: paired.token, userId: "abebe", pin: MANAGER_PIN })).toMatchObject({ ok: false, error: "LOCKED" });
   });
 
   it("parallel wrong attempts are all counted", async () => {
