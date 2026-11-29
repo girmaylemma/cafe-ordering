@@ -102,8 +102,7 @@ Tick each box when it works. If not, write down what you did and what you saw.
 
 ### Test 5: Mistakes
 - [ ] Send Shiro. **Before** typing `a`: phone → tap it → **Cancel item** → crossed out.
-- [ ] Send Shiro, KITCHEN `a N`. Phone → tap it → **Void…** → write a reason → tap **Meron** →
-      PIN `111111` → "**Wrong manager PIN**". Again with **246810** → crossed out.
+- [ ] Voids need a manager's approval on their own phone: see **Part 9**.
 
 ### Test 6: No internet
 - [ ] Phone: **Wi-Fi off**. Send an order → "**Waiting for internet**".
@@ -268,7 +267,7 @@ Hana, Abel and Meron keep the PINs in this guide: the setup chooses them for you
 
 ## Part 8: Managers and Management in the app (M2)
 
-Managers sign in with their **password**; waiters with their PIN. A manager's PIN only approves voids.
+Managers sign in with their **password**; waiters with their PIN. Managers approve voids on their own phone (Part 9).
 `phone-test.cmd` gives every test manager the password **`dev-pass-123!`** (each run sets it again).
 The managers are **Meron** and the café's first manager (**Dev Owner** in an older test café, **Dev Manager** in a new one).
 
@@ -283,9 +282,37 @@ The managers are **Meron** and the café's first manager (**Dev Owner** in an ol
 | 8.7 | PHONE | Next to **Abel**: the PIN icon → **1111** → Save | "New temporary PIN for Abel." |
 | 8.8 | PHONE | Next to **Liya**: the person icon → **Deactivate** | "Liya was deactivated."; Liya greyed, **Inactive** |
 | 8.9 | PHONE | Look at the managers' rows (**Meron**, **Dev Owner**/**Dev Manager**) | no PIN or Deactivate icons: managers belong to the developer |
-| 8.10 | PHONE | Sign out; sign in as **Hana**, send an item, then void it with **Meron**'s PIN **246810** (if Meron changed it: her own) | the void is approved |
+| 8.10 | PHONE | Meron's menu (⋮) | **Approvals (0)**, and no **Change my PIN** (a manager's PIN has no use, D-101) |
 
 After 8.7 Abel's PIN is **1111** (temporary): the next `phone-test.cmd` sets it back to **5678**.
+
+## Part 9: Void approvals (D-101)
+
+A waiter asks for a void; a manager approves it **on their own phone**. Nobody types a PIN.
+
+**With one phone** (sign out and in between):
+
+| # | Where | Do | ✅ You should see |
+|---|---|---|---|
+| 9.1 | PHONE | As **Hana**: send **Tibs**; KITCHEN `a N` | Tibs: "Kitchen accepted" |
+| 9.2 | PHONE | Tap Tibs → **Void…** → reason "customer changed mind" → **Ask a manager** | no PIN box; "Sent to the managers. You can keep working."; Tibs shows **Void requested** |
+| 9.3 | PHONE | Tap Tibs | **Cancel void request** (no **Void…**) |
+| 9.4 | KITCHEN | Look at the kitchen window | Tibs still there, nothing new |
+| 9.5 | PHONE | Sign out; sign in as **Meron** (`dev-pass-123!`) | the menu button has a **1**; menu → **Approvals (1)** |
+| 9.6 | PHONE | **Approvals**: Table, Hana, 2× Tibs, price, reason → **Approve** | the request disappears; the kitchen shows Tibs voided |
+| 9.7 | PHONE | Sign out; as **Hana** | Tibs crossed out (voided) |
+
+**With two phones** (Hana on one, Meron on the other), the same, plus:
+
+| # | Do | ✅ You should see |
+|---|---|---|
+| 9.8 | Hana asks for a void | Meron's phone: banner "Hana asks to void …" |
+| 9.9 | Meron taps **Decline** | Hana's phone: "Meron declined voiding …"; Tibs back to normal |
+| 9.10 | Hana asks again, then **Cancel void request** | it disappears from Meron's Approvals |
+| 9.11 | Hana asks again; lock Meron's phone; unlock and open the app | the request is still in Approvals |
+| 9.12 | Hana asks again; the waiter delivers Tibs (after KITCHEN `r N`) | the request disappears; Hana: "Void request ended …" |
+
+**Every phone needs the new APK:** an old one can no longer void with a PIN.
 
 ## When you are finished
 Close both black windows (the X at the top right). That stops everything.

@@ -41,7 +41,7 @@
 | `pinNew` | New PIN | Choose / change PIN: label of the new PIN field. | PIN haaraa |  | ሓድሽ ፒን |  |
 | `pinCurrent` | Current PIN | Change my PIN: label of the field for the PIN used now. | PIN ammaa |  | ናይ ሕጂ ፒን |  |
 
-## Part 2: every text (179)
+## Part 2: every text (192)
 
 | Key | English | Where | Afaan Oromoo | Correction | Tigrinya | Correction |
 |---|---|---|---|---|---|---|
@@ -66,9 +66,7 @@
 | `errorSessionNotFound` | The server does not know this table visit yet. Wait a moment and try again. | Table screen: the table was opened offline and has not reached the server yet. | Sarvariin banamuu minjaala kanaa ammallee hin beeku. Xiqqoo eegii irra deebi'ii yaali. |  | ሰርቨር ነዚ ምኽፋት ጣውላ ገና ኣይፈልጦን። ቁሩብ ተጸቢኹም እንደገና ፈትኑ። |  |
 | `errorTableNotFound` | That table no longer exists. | Move/merge: the target table was removed. | Minjaalli sun kana booda hin jiru. |  | እቲ ጣውላ ደጊም የለን። |  |
 | `errorStaffNotFound` | That waiter is not active any more. | Hand-over: the chosen waiter was deactivated. | Tajaajilaan sun kana booda hojii irra hin jiru. |  | እቲ ኣሳላፊ ደጊም ኣብ ስራሕ የለን። |  |
-| `errorManagerPinInvalid` | Wrong manager PIN. Try again. | Void dialog: the manager typed a wrong PIN. | PIN hoji-gaggeessaa dogoggoraa. Irra deebi'ii yaali. |  | ጌጋ ፒን ኣመሓዳሪ። እንደገና ፈትኑ። |  |
 | `errorManagerApprovalRequired` | A manager must approve this. | Void dialog: a waiter tried to void without a manager PIN. | Hoji-gaggeessaan kana mirkaneessuu qaba. |  | ኣመሓዳሪ ከጽድቖ ኣለዎ። |  |
-| `errorManagerLocked` | Manager PIN locked for {minutes} minutes after too many wrong tries. | Void dialog: the manager's PIN is locked after wrong tries. | Yaaliin dogoggoraa baay'ee waan ta'eef PIN hoji-gaggeessaa daqiiqaa {minutes}f cufameera. |  | ብዙሕ ጌጋ ፈተነ ስለ ዝነበረ ፒን ኣመሓዳሪ ን{minutes} ደቒቕ ተዓጽዩ። |  |
 | `errorVoidNeedsReason` | Write why the item is voided. | Void dialog: the reason is empty. | Maaliif akka balleeffamu barreessi. |  | እቲ ትእዛዝ ስለምንታይ ከም ዝድምሰስ ጸሓፉ። |  |
 | `errorUndoExpired` | Too late to undo (more than 10 seconds). | Kitchen: Undo tapped after 10 seconds. | Deebisuuf turfameera (sekondii 10 caala). |  | ንምምላስ ደንጉዩ (ካብ 10 ካልኢት ንላዕሊ)። |  |
 | `errorNothingToUndo` | Nothing to undo on this item any more. | Kitchen: Undo tapped but there is nothing to undo. | Ajaja kana irratti wanti deebifamu hin jiru. |  | ኣብዚ ትእዛዝ ዝምለስ ነገር የለን። |  |
@@ -154,9 +152,6 @@
 | `tableActionClose` | Close table | Table menu (⋮). | Minjaala cufi |  | ጣውላ ዕጸው |  |
 | `voidTitle` | Void {item} | Void dialog title. | {item} balleessi |  | {item} ደምስስ |  |
 | `voidReason` | Reason (e.g. customer left, wrong item) | Void dialog: reason field. | Sababa (fkn. maamilli deeme, ajaja dogoggoraa) |  | ምኽንያት (ንኣብነት ዓሚል ከይዱ፡ ጌጋ ትእዛዝ) |  |
-| `voidManager` | Manager | Void dialog: heading above the manager names. | Hoji-gaggeessaa |  | ኣመሓዳሪ |  |
-| `voidNoManager` | No manager found. Connect to the internet and try again. | Void dialog: no manager names downloaded. | Hoji-gaggeessaan hin argamne. Interneetiitti walqabadhuu irra deebi'ii yaali. |  | ኣመሓዳሪ ኣይተረኽበን። ምስ ኢንተርነት ተራኺብኩም እንደገና ፈትኑ። |  |
-| `voidManagerPin` | Manager's 6-digit PIN | Void dialog: PIN field. | PIN hoji-gaggeessaa (lakkoofsa 6) |  | ባለ 6 ኣሃዝ ፒን ኣመሓዳሪ |  |
 | `voidButton` | Void item | Void dialog: confirm button. | Ajaja balleessi |  | ትእዛዝ ደምስስ |  |
 | `kitchenSoldOutButton` | Sold out | Kitchen app bar: opens the sold-out list. | Dhumeera |  | ተወዲኡ |  |
 | `kitchenNoOrders` | No orders. New orders appear here by themselves. | Kitchen: empty screen. | Ajajni hin jiru. Ajajni haaraan ofumaan as mul'ata. |  | ትእዛዝ የለን። ሓደሽቲ ትእዛዛት ባዕሎም ኣብዚ ይርኣዩ። |  |
@@ -224,3 +219,21 @@
 | `roleManager` | Manager | Staff screen: role. | Hoji-gaggeessaa |  | ኣመሓዳሪ |  |
 | `staffInactive` | Inactive | Staff screen: a deactivated person. | Hojii irra hin jiru |  | ዘይንጡፍ |  |
 | `staffCafeDefault` | Café default | Staff screen: the person follows the café's language. | Afaan kaafee |  | ቋንቋ ካፌ |  |
+| `alertVoidRequested` | {waiter} asks to void {what} ({table}) | Alert on a manager's phone: a waiter asks for a void (D-101). | {waiter} {what} akka haqamu gaafata ({table}) |  | {waiter} {what} ክድምሰስ ይሓትት ({table}) |  |
+| `alertVoidApproved` | {manager} approved: {what} voided ({table}) | Alert to the waiter who asked: a manager approved the void. | {manager} raggaasiseera: {what} haqameera ({table}) |  | {manager} ኣጽዲቖም፦ {what} ተደምሲሱ ({table}) |  |
+| `alertVoidDeclined` | {manager} declined voiding {what} ({table}) | Alert to the waiter who asked: a manager declined the void. | {manager} haquu {what} didee ({table}) |  | {manager} ምድምሳስ {what} ኣይተቐበሉን ({table}) |  |
+| `alertVoidDropped` | Void request ended: {what} ({table}) changed | Alert to the waiter who asked: the item changed (e.g. delivered), so the request ended without a void. | Gaaffiin haquu xumurameera: {what} ({table}) jijjiirameera |  | ሕቶ ምድምሳስ ተወዲኡ፦ {what} ({table}) ተቐይሩ |  |
+| `voidAskManager` | Ask a manager | Void dialog (waiter): send the request to the managers. | Bulchaa gaafadhu |  | ኣመሓዳሪ ሕተት |  |
+| `voidRequestSent` | Sent to the managers. You can keep working. | After a waiter asked for a void. | Bulchitootaaf ergameera. Hojii itti fufuu dandeessa. |  | ናብ ኣመሓደርቲ ተላኢኹ። ስራሕኩም ክትቅጽሉ ትኽእሉ ኢኹም። |  |
+| `voidRequested` | Void requested | Table screen: on an item whose void waits for a manager. | Haquun gaafatameera |  | ምድምሳስ ተሓቲቱ |  |
+| `lineActionCancelVoidRequest` | Cancel void request | Line menu: take back a waiting void request. | Gaaffii haquu dhiisi |  | ሕቶ ምድምሳስ ሰርዝ |  |
+| `approvalsTitle` | Approvals | Manager: title of the screen with void requests. | Raggaasiwwan |  | ምጽዳቓት |  |
+| `floorApprovals` | Approvals ({count}) | Floor map menu (managers): open Approvals; count = how many wait. | Raggaasiwwan ({count}) |  | ምጽዳቓት ({count}) |  |
+| `approvalsEmpty` | Nothing waiting for approval. | Approvals screen: no requests. | Wanti raggaasifamuuf eegu hin jiru. |  | ዝጸድቕ ዝጽበ ነገር የለን። |  |
+| `approvalsReason` | Reason: {reason} | Approvals screen: the waiter's reason. | Sababa: {reason} |  | ምኽንያት፦ {reason} |  |
+| `approvalsApprove` | Approve | Approvals screen: approve the void. | Raggaasisi |  | ኣጽድቕ |  |
+| `approvalsDecline` | Decline | Approvals screen: refuse the void. | Didi |  | ኣይትቐበል |  |
+| `errorVoidRequestExists` | A void request for this item is already waiting. | Error: a second void request for the same item. | Gaaffiin haquu meeshaa kanaa duraanuu eegaa jira. |  | ሕቶ ምድምሳስ ናይዚ ኣቕሓ ድሮ ይጽበ ኣሎ። |  |
+| `errorRequestDecided` | Another manager already answered this. | Error: the request was already decided or taken back. | Bulchaan biraa duraan deebiseera. |  | ካልእ ኣመሓዳሪ ድሮ መሊሱ። |  |
+| `errorItemChanged` | The item changed, so nothing was voided. | Error: the item was delivered or voided meanwhile. | Meeshaan waan jijjiirameef homtuu hin haqamne. |  | እቲ ኣቕሓ ስለ ዝተቐየረ ዝተደምሰሰ የለን። |  |
+| `errorManagerVoidsDirectly` | Managers void directly. | Error: a manager tried to ask for a void. | Bulchitoonni kallattiin haqu. |  | ኣመሓደርቲ ብቐጥታ ይድምስሱ። |  |

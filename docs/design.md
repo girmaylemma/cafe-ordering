@@ -131,7 +131,7 @@ Three apps share one backend: the waiter app, the kitchen app and the admin dash
 | W-05 | Item options (size, spice), add-ons with extra price, free-text notes | MVP |
 | W-06 | Send to kitchen; add more rounds to the same table | MVP |
 | W-07 | "Kitchen accepted" status per item and a Ready alert (sound + vibration) sent only to the table's current waiter; Delivered button; repeat alert after 2 minutes | MVP |
-| W-08 | Edit or cancel an item until the kitchen accepts it; after that, void with manager PIN and reason (needs a connection) | MVP |
+| W-08 | Edit or cancel an item until the kitchen accepts it; after that, void with a reason, approved by a manager on their own phone (D-101; needs a connection) | MVP |
 | W-09 | Move order to another table, merge tables, hand a table to another waiter | MVP |
 | W-10 | Sold-out items greyed out in real time | MVP |
 | W-11 | Keeps working offline: opening a table and sending new rounds are queued and sent when the connection returns; items not yet sent can be edited on the tablet. Close, move, merge, hand-over and voids need a connection. Signing out is blocked while rounds are unsent | MVP |

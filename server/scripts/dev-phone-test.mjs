@@ -7,7 +7,7 @@
  * Needs `npx wrangler dev --ip 0.0.0.0` running (after `node scripts/dev-access-vars.mjs`).
  * Safe to run again: it only adds what is missing. It:
  *   1. creates the "Dev Cafe" (first manager "Dev Manager", dev-owner@example.com) if it doesn't exist yet,
- *   2. adds waiters Hana (PIN 1234) and Abel (PIN 5678), manager Meron (void PIN 246810), 3 dishes and 3 tables,
+ *   2. adds waiters Hana (PIN 1234) and Abel (PIN 5678), manager Meron, 3 dishes and 3 tables,
  *      and gives every manager the TEST password "dev-pass-123!" (managers sign in with it, D-100),
  *   3. pairs the pretend kitchen (scripts/dev-kitchen.mjs) and
  *   4. prints the phone's pairing code, a kitchen pairing code (a second device running the same
@@ -169,7 +169,7 @@ for (const [name, pin] of [["Hana", "1234"], ["Abel", "5678"]]) {
   }
 }
 // Only the developer adds managers (D-97): through the installer route. Managers sign in with their
-// password (D-100); their PIN only approves voids, and a PIN set by the installer works for that.
+// password (D-100) and approve voids on their own phone (D-101): the PIN given here has no use.
 const venueId = (await admin("GET", "/me")).venue.id;
 if (!staff.some((s) => s.name === "Meron" && s.active)) {
   await must("POST", `/installer/venues/${venueId}/managers`, { name: "Meron", email: "meron@dev-cafe.example", pin: "246810" }, installer);
@@ -185,7 +185,7 @@ for (const name of [...new Set(managers)]) {
   if (reset.ok) withPassword.push(name);
   else console.log(`! Could not set ${name}'s password: ${reset.error ?? reset.status}${reset.error === "AMBIGUOUS_NAME" ? " (two managers have this name)" : ""}`);
 }
-console.log("✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager, void PIN 246810 unless she changed it)");
+console.log("✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager)");
 console.log(`✓ Manager password ${PASSWORD} for: ${withPassword.join(", ") || "nobody"}`);
 
 // Amharic names too (F4b), so both names show; added to an existing test café when missing.
@@ -222,7 +222,7 @@ console.log(`
 ==================================================================
   PHONE PAIRING CODE:     ${phone.pairingCode.code}      (works for 10 minutes)
   Waiters: Hana PIN 1234, Abel PIN 5678
-  Managers (${withPassword.join(", ")}): password ${PASSWORD}     Meron's void PIN 246810
+  Managers (${withPassword.join(", ")}): password ${PASSWORD}
 
   KITCHEN PAIRING CODE:   ${kitchenTablet.pairingCode.code}      (a 2nd phone/tablet = kitchen screen)
 ==================================================================
