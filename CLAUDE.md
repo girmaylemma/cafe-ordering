@@ -47,6 +47,8 @@ If a task seems to need any of these, STOP and ask me. Don't work around it.
   sign-in, pairing, dashboard and reports.
 - Auth: PINs are checked only by the server (no offline sign-in, no PIN hashes on devices).
   5 wrong tries = 5-minute lockout + Telegram alert. Manager PINs are 6 digits.
+  Managers sign in on the phone with their password (keyed hash, its own lockout); their PIN only
+  approves voids. Management in the app follows a password sign-in (D-100).
   Device tokens are random (store only the hash), checked on every connect; revoking closes the
   socket. No JWT. Pairing/link codes: single-use, 10 min, bound to one user/device, rate-limited.
 - Each café DO is created with a locationHint near Ethiopia.

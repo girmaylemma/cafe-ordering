@@ -266,29 +266,24 @@ A PIN set by someone else is temporary: the person chooses their own at the firs
 
 Hana, Abel and Meron keep the PINs in this guide: the setup chooses them for you.
 
-## Part 8: Management in the app (M2)
+## Part 8: Managers and Management in the app (M2)
 
-A manager opens **Management** from the menu (⋮) and types their **password once per sign-in**.
-The dashboard signs in as the café's first manager (top right: **Dev Owner** in an older test café,
-**Dev Manager** in a new one), PIN **135790**. Use that person below.
-
-**First, give them a password on the dashboard** (once):
-
-1. In a PowerShell window: `cd C:\Users\lenovo\Projects\cafe-ordering\admin` then `npm.cmd run dev`.
-2. Open http://localhost:5173/admin/#settings → **Your password** → `dev-pass-123!` twice → **Save password**.
+Managers sign in with their **password**; waiters with their PIN. A manager's PIN only approves voids.
+`phone-test.cmd` gives every test manager the password **`dev-pass-123!`** (each run sets it again).
+The managers are **Meron** and the café's first manager (**Dev Owner** in an older test café, **Dev Manager** in a new one).
 
 | # | Where | Do | ✅ You should see |
 |---|---|---|---|
 | 8.1 | PHONE | Signed in as **Hana**: menu (⋮) | no **Management** |
-| 8.2 | PHONE | Sign out; sign in as **Dev Owner** / **Dev Manager** (135790; if asked, choose your own PIN): menu (⋮) → **Management** | "Open Management" asks for the password |
-| 8.3 | PHONE | Type `wrong-pass-1!` → **Open** | "Wrong password. Try again." and the field is empty |
-| 8.4 | PHONE | Tick **Show password**, type `dev-pass-123!` → **Open** | the **Staff** screen: everyone with role and language |
-| 8.5 | PHONE | Back, then menu → **Management** again | the Staff screen at once, no password |
+| 8.2 | PHONE | Sign out; tap **Meron** | a **password** box with "Show password", not the PIN box |
+| 8.3 | PHONE | Type `wrong-pass-1!` → **Sign in** | "Wrong password. Try again." and the box is empty |
+| 8.4 | PHONE | Tick **Show password**, type `dev-pass-123!` (check the keyboard did not change it) → **Sign in** | Meron's floor map |
+| 8.5 | PHONE | Menu (⋮) → **Management** | the **Staff** screen at once, no second password |
 | 8.6 | PHONE | Add waiter: **Liya**, PIN **4321** → **Add** | "Liya was added. They choose their own PIN…"; Liya appears |
 | 8.7 | PHONE | Next to **Abel**: the PIN icon → **1111** → Save | "New temporary PIN for Abel." |
 | 8.8 | PHONE | Next to **Liya**: the person icon → **Deactivate** | "Liya was deactivated."; Liya greyed, **Inactive** |
-| 8.9 | PHONE | Managers (e.g. **Meron**) have no PIN or Deactivate icons | managers are managed by the developer |
-| 8.10 | PHONE | Sign out, sign in as the same manager → **Management** | the password is asked again (once per sign-in) |
+| 8.9 | PHONE | Look at the managers' rows (**Meron**, **Dev Owner**/**Dev Manager**) | no PIN or Deactivate icons: managers belong to the developer |
+| 8.10 | PHONE | Sign out; sign in as **Hana**, send an item, then void it with **Meron**'s PIN **246810** (if Meron changed it: her own) | the void is approved |
 
 After 8.7 Abel's PIN is **1111** (temporary): the next `phone-test.cmd` sets it back to **5678**.
 

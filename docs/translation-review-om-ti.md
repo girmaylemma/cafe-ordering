@@ -41,7 +41,7 @@
 | `pinNew` | New PIN | Choose / change PIN: label of the new PIN field. | PIN haaraa |  | ሓድሽ ፒን |  |
 | `pinCurrent` | Current PIN | Change my PIN: label of the field for the PIN used now. | PIN ammaa |  | ናይ ሕጂ ፒን |  |
 
-## Part 2: every text (181)
+## Part 2: every text (179)
 
 | Key | English | Where | Afaan Oromoo | Correction | Tigrinya | Correction |
 |---|---|---|---|---|---|---|
@@ -200,15 +200,13 @@
 | `errorSamePin` | Choose a PIN different from the one you were given. | Choose / change PIN: the new PIN is the same as the current one. | PIN siif kenname irraa adda kan ta'e filadhu. |  | ካብቲ ዝተዋህበኩም ፒን ዝተፈልየ ምረጹ። |  |
 | `errorPinChangeRequired` | Choose your own PIN first. | Any screen: the server needs the person to choose their own PIN first. | Dursa PIN mataa keetii filadhu. |  | ቅድም ናይ ባዕልኹም ፒን ምረጹ። |  |
 | `floorManagement` | Management | Floor map menu (managers only): open Management (M2). | Bulchiinsa |  | ምሕደራ |  |
-| `unlockTitle` | Open Management | Password prompt title before Management. | Bulchiinsa bani |  | ምሕደራ ክፈት |  |
-| `unlockHelp` | Type your password once. Management stays open until you sign out. | Password prompt: why and for how long. | Jecha icciitii kee yeroo tokko barreessi. Hanga ati baatutti bulchiinsi banaa ta'a. |  | ቃል ምሕላፍኩም ሓንሳእ ጸሓፉ። ክሳብ ትወጹ ምሕደራ ክፉት ይጸንሕ። |  |
 | `passwordLabel` | Password | Password prompt: the password field. | Jecha icciitii |  | ቃል ምሕላፍ |  |
 | `passwordShow` | Show password | Password prompt: show what was typed. | Jecha icciitii agarsiisi |  | ቃል ምሕላፍ ኣርኢ |  |
-| `unlockButton` | Open | Password prompt: the open button. | Bani |  | ክፈት |  |
 | `errorWrongPassword` | Wrong password. Try again. | Password prompt: the password was wrong. | Jecha icciitii dogoggoraa. Irra deebi'ii yaali. |  | ጌጋ ቃል ምሕላፍ። እንደገና ፈትኑ። |  |
 | `errorPasswordLocked` | Too many wrong passwords. Try again in {minutes} minutes. | Password prompt: locked after 5 wrong passwords. | Jechi icciitii dogoggoraa baay'ee galeera. Daqiiqaa {minutes} booda irra deebi'ii yaali. |  | ብዙሕ ጌጋ ቃላት ምሕላፍ። ድሕሪ {minutes} ደቒቕ እንደገና ፈትኑ። |  |
-| `errorNoPassword` | Set your password first: dashboard → Settings → Your password. | Password prompt: the manager has no password yet. | Dursa jecha icciitii kee qopheessi: daashboordii → Settings → Your password. |  | ቅድም ቃል ምሕላፍኩም ኣዳልዉ፦ ዳሽቦርድ → Settings → Your password። |  |
-| `errorManagementLocked` | Management locked. Type your password again. | Any Management screen: the unlock ended (e.g. signed out elsewhere). | Bulchiinsi cufameera. Jecha icciitii kee irra deebi'ii barreessi. |  | ምሕደራ ተዓጽዩ። ቃል ምሕላፍኩም እንደገና ጸሓፉ። |  |
+| `errorNoPassword` | You have no password yet. Ask the developer to set one. | Manager sign-in: the manager has no password yet (only the developer can set one). | Ammaaf jecha icciitii hin qabdu. Akka siif qopheessu misoomsaa gaafadhu. |  | ክሳብ ሕጂ ቃል ምሕላፍ የብልኩምን። ንሰራሒ ከዳልወልኩም ሕተቱ። |  |
+| `errorUsePassword` | Managers sign in with their password. | Sign-in screen: a manager tried to sign in with a PIN (managers use their password). | Bulchitoonni jecha icciitii isaaniitiin seenu. |  | ኣመሓደርቲ ብቃል ምሕላፎም ይኣትዉ። |  |
+| `errorManagementLocked` | Sign out and sign in again with your password. | Any Management screen: this session may not manage (e.g. it ended elsewhere). | Ba'iitii jecha icciitii keetiin irra deebi'ii seeni. |  | ውጹእሞ ብቃል ምሕላፍኩም እንደገና እተዉ። |  |
 | `errorForbidden` | You don't have permission to do that. | Management: the server refused this action (e.g. another manager). | Kana gochuuf hayyama hin qabdu. |  | ነዚ ንምግባር ፍቓድ የብልኩምን። |  |
 | `staffTitle` | Staff | Staff screen title. | Hojjettoota |  | ሰራሕተኛታት |  |
 | `staffAddWaiter` | Add waiter | Staff screen: heading and button to add a waiter. | Tajaajilaa dabali |  | ኣሳላፊ ወስኽ |  |
