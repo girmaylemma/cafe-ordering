@@ -781,14 +781,6 @@
   "@floorManagement": {
     "description": "Floor map menu (managers only): open Management (M2)."
   },
-  "unlockTitle": "Open Management",
-  "@unlockTitle": {
-    "description": "Password prompt title before Management."
-  },
-  "unlockHelp": "Type your password once. Management stays open until you sign out.",
-  "@unlockHelp": {
-    "description": "Password prompt: why and for how long."
-  },
   "passwordLabel": "Password",
   "@passwordLabel": {
     "description": "Password prompt: the password field."
@@ -796,10 +788,6 @@
   "passwordShow": "Show password",
   "@passwordShow": {
     "description": "Password prompt: show what was typed."
-  },
-  "unlockButton": "Open",
-  "@unlockButton": {
-    "description": "Password prompt: the open button."
   },
   "errorWrongPassword": "Wrong password. Try again.",
   "@errorWrongPassword": {
@@ -822,9 +810,9 @@
   "@errorUsePassword": {
     "description": "Sign-in screen: a manager tried to sign in with a PIN (managers use their password)."
   },
-  "errorManagementLocked": "Management locked. Type your password again.",
+  "errorManagementLocked": "Sign out and sign in again with your password.",
   "@errorManagementLocked": {
-    "description": "Any Management screen: the unlock ended (e.g. signed out elsewhere)."
+    "description": "Any Management screen: this session may not manage (e.g. it ended elsewhere)."
   },
   "errorForbidden": "You don't have permission to do that.",
   "@errorForbidden": {

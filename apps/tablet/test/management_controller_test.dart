@@ -1,5 +1,5 @@
-/// M2: the app's Management state. The token lives in memory only, is sent with every management
-/// call, and is dropped when the server says MANAGEMENT_LOCKED, when it expires, or at sign-out.
+/// M2 (D-100): the app's Management calls. A manager who signed in with their password manages
+/// with the device token and that session; there is no second token and no unlock.
 library;
 
 import 'dart:convert';
@@ -19,7 +19,6 @@ import 'fakes.dart';
 typedef Call = ({String route, Map<String, String> headers, Map<String, dynamic> body});
 
 const meron = {'id': 'meron', 'name': 'Meron', 'role': 'manager'};
-final later = DateTime.now().add(const Duration(hours: 10)).millisecondsSinceEpoch;
 
 /// A signed-in manager's tablet; `routes` answers "METHOD /path" with (status, body).
 Future<(ProviderContainer, List<Call>)> manager(Map<String, (int, Object)> routes) async {
@@ -57,53 +56,25 @@ const staffList = {
 };
 
 void main() {
-  test('starts locked; unlocking sends the password with the device and the PIN session', () async {
-    final (c, calls) = await manager({'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': later})});
-    expect(c.read(managementProvider), isA<Locked>());
+  test('the staff list is read with the device token and the session only (no management token)', () async {
+    final (c, calls) = await manager({'GET /app/admin/staff': (200, staffList)});
 
-    final error = await c.read(managementProvider.notifier).unlock('first-password-1');
-
-    expect(error, isNull);
-    expect(c.read(managementProvider), isA<Unlocked>());
-    expect(calls.single.body, {'password': 'first-password-1'});
-    expect(calls.single.headers['Authorization'], 'Bearer dev');
-    expect(calls.single.headers['X-Staff-Session'], 'sess');
-  });
-
-  test('a wrong password stays locked and says why; a lock carries how long to wait', () async {
-    final (c, _) = await manager({'POST /app/admin/unlock': (401, {'error': 'INVALID_CREDENTIALS'})});
-    expect(await c.read(managementProvider.notifier).unlock('wrong'), 'INVALID_CREDENTIALS');
-    expect((c.read(managementProvider) as Locked).error, 'INVALID_CREDENTIALS');
-
-    final (c2, _) = await manager({'POST /app/admin/unlock': (423, {'error': 'LOCKED', 'retryAfterMs': 300000})});
-    await c2.read(managementProvider.notifier).unlock('wrong');
-    expect((c2.read(managementProvider) as Locked).retryAfter, const Duration(minutes: 5));
-  });
-
-  test('management calls carry the three keys; the staff list is read', () async {
-    final (c, calls) = await manager({
-      'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': later}),
-      'GET /app/admin/staff': (200, staffList),
-    });
-    await c.read(managementProvider.notifier).unlock('first-password-1');
-
-    final (staff, error) = await c.read(managementProvider.notifier).staff();
+    final (staff, error) = await c.read(managementProvider).staff();
 
     expect(error, isNull);
     expect(staff!.map((s) => (s.name, s.role, s.language)), [('Meron', 'manager', null), ('Hana', 'waiter', 'am')]);
-    final get = calls.last;
-    expect((get.headers['Authorization'], get.headers['X-Staff-Session'], get.headers['X-Management-Token']), ('Bearer dev', 'sess', 'mt'));
+    final get = calls.single;
+    expect((get.headers['Authorization'], get.headers['X-Staff-Session']), ('Bearer dev', 'sess'));
+    expect(get.headers.containsKey('X-Management-Token'), isFalse);
   });
 
   test('add, reset and deactivate send what the server expects', () async {
     final (c, calls) = await manager({
-      'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': later}),
       'POST /app/admin/staff': (201, {'staff': {'id': 'selam'}}),
       'POST /app/admin/staff/hana/pin': (200, <String, Object>{}),
       'POST /app/admin/staff/hana/deactivate': (200, <String, Object>{}),
     });
-    final m = c.read(managementProvider.notifier);
-    await m.unlock('first-password-1');
+    final m = c.read(managementProvider);
 
     expect(await m.addWaiter('Selam', '4321'), isNull);
     expect(calls.last.body, {'name': 'Selam', 'role': 'waiter', 'pin': '4321'});
@@ -113,42 +84,26 @@ void main() {
     expect(calls.last.route, 'POST /app/admin/staff/hana/deactivate');
   });
 
-  test('MANAGEMENT_LOCKED from the server locks the app side too', () async {
+  test("the server's refusals come back as codes", () async {
     final (c, _) = await manager({
-      'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': later}),
       'GET /app/admin/staff': (401, {'error': 'MANAGEMENT_LOCKED'}),
+      'POST /app/admin/staff/meron/pin': (403, {'error': 'FORBIDDEN'}),
     });
-    await c.read(managementProvider.notifier).unlock('first-password-1');
 
-    final (_, error) = await c.read(managementProvider.notifier).staff();
-
-    expect(error, 'MANAGEMENT_LOCKED');
-    expect(c.read(managementProvider), isA<Locked>());
+    final (staff, error) = await c.read(managementProvider).staff();
+    expect((staff, error), (null, 'MANAGEMENT_LOCKED'));
+    expect(await c.read(managementProvider).resetPin('meron', '111111'), 'FORBIDDEN');
   });
 
-  test('a token past its expiry is not even sent: locked at once', () async {
-    final past = DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch;
-    final (c, calls) = await manager({'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': past})});
-    await c.read(managementProvider.notifier).unlock('first-password-1');
-
-    final (_, error) = await c.read(managementProvider.notifier).staff();
-
-    expect(error, 'MANAGEMENT_LOCKED');
-    expect(calls.where((x) => x.route.startsWith('GET')), isEmpty);
-    expect(c.read(managementProvider), isA<Locked>());
-  });
-
-  test('signing out locks Management (the token is forgotten)', () async {
-    final (c, _) = await manager({
-      'POST /app/admin/unlock': (200, {'managementToken': 'mt', 'expiresAt': later}),
-      'POST /auth/sign-out': (204, <String, Object>{}),
-    });
-    await c.read(managementProvider.notifier).unlock('first-password-1');
-    expect(c.read(managementProvider), isA<Unlocked>());
-
+  test('signed out: SESSION_ENDED without a call', () async {
+    final (c, calls) = await manager({'POST /auth/sign-out': (204, <String, Object>{})});
     await c.read(authControllerProvider.notifier).signOut();
+    calls.clear();
 
-    expect(c.read(managementProvider), isA<Locked>());
+    final (_, error) = await c.read(managementProvider).staff();
+
+    expect(error, 'SESSION_ENDED');
+    expect(calls, isEmpty);
   });
 
   test('offline: says it needs a connection', () async {
@@ -165,6 +120,6 @@ void main() {
     addTearDown(c.dispose);
     await c.read(authControllerProvider.future);
 
-    expect(await c.read(managementProvider.notifier).unlock('first-password-1'), 'NEEDS_CONNECTION');
+    expect(await c.read(managementProvider).deactivate('hana'), 'NEEDS_CONNECTION');
   });
 }

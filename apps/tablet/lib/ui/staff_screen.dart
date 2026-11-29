@@ -14,6 +14,11 @@ import '../texts.dart';
 
 final _waiterPin = RegExp(r'^\d{4,6}$');
 
+/// Open Management (managers only: the floor map menu shows it to them). Their password sign-in is
+/// all the server needs, so it opens straight to the Staff screen (D-100).
+Future<void> openManagement(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StaffScreen()));
+
 class StaffScreen extends ConsumerStatefulWidget {
   const StaffScreen({super.key});
   @override
@@ -40,7 +45,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
   }
 
   Future<void> _load() async {
-    final (staff, error) = await ref.read(managementProvider.notifier).staff();
+    final (staff, error) = await ref.read(managementProvider).staff();
     if (!mounted) return;
     if (staff != null) setState(() => _staff = staff);
     if (error != null) _say(managementErrorText(context.l10n, error));
@@ -51,7 +56,7 @@ class _StaffScreenState extends ConsumerState<StaffScreen> {
   /// Run one action; on success say [done] and reload the list. Returns whether it worked.
   Future<bool> _run(Future<String?> Function(ManagementController m) action, String done) async {
     setState(() => _busy = true);
-    final error = await action(ref.read(managementProvider.notifier));
+    final error = await action(ref.read(managementProvider));
     if (!mounted) return false;
     setState(() => _busy = false);
     if (error != null) {

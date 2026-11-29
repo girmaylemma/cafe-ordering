@@ -1,5 +1,5 @@
-/// M2: Management in the app. A manager opens it from the floor map menu, types their password once
-/// per sign-in, and manages staff on the Staff screen. Waiters never see it.
+/// M2 (D-100): Management in the app. A manager (signed in with their password) opens it from the
+/// floor map menu, straight to the Staff screen: no second password. Waiters never see it.
 library;
 
 import 'package:cafe_tablet/auth/credentials.dart';
@@ -12,7 +12,6 @@ import 'fakes.dart';
 import 'screens_test.dart' as app;
 
 final en = lookupAppLocalizations(const Locale('en'));
-final later = DateTime.now().add(const Duration(hours: 10)).millisecondsSinceEpoch;
 
 const team = {
   'staff': [
@@ -31,7 +30,6 @@ Future<Map<String, List<Map<String, dynamic>>>> signedIn(WidgetTester tester, {S
   await store.saveSession(SignedInUser.fromJson({'sessionToken': 's', 'user': {'id': 'meron', 'name': 'Meron', 'role': role}}));
   final received = <String, List<Map<String, dynamic>>>{};
   final all = <String, Reply>{
-    'POST /app/admin/unlock': (_) => (200, {'managementToken': 'mt', 'expiresAt': later}),
     'GET /app/admin/staff': (_) => (200, team),
     ...routes,
   };
@@ -56,23 +54,17 @@ Future<void> openManagement(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> typePassword(WidgetTester tester, String password) async {
-  await tester.enterText(find.byKey(const Key('management-password')), password);
-  await tester.pump(); // the Open button turns on once something is typed
-  await tester.tap(find.text(en.unlockButton));
-  await tester.runAsync(settle);
-  await tester.pumpAndSettle();
-}
-
+/// A manager opens Management: the Staff screen loads at once.
 Future<void> unlocked(WidgetTester tester) async {
   await openManagement(tester);
-  await typePassword(tester, 'first-password-1');
+  await tester.runAsync(settle);
+  await tester.pumpAndSettle();
 }
 
 Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byType(ListTile));
 
 void main() {
-  group('the Management entry and the password (once per sign-in)', () {
+  group('the Management entry', () {
     testWidgets("a waiter's menu has no Management", (tester) async {
       await signedIn(tester, role: 'waiter');
       await openMenu(tester);
@@ -80,56 +72,13 @@ void main() {
       await unmountAndFlush(tester);
     });
 
-    testWidgets('a wrong password says so and empties the field', (tester) async {
-      await signedIn(tester, routes: {'POST /app/admin/unlock': (_) => (401, {'error': 'INVALID_CREDENTIALS'})});
-      await openManagement(tester);
-      expect(find.text(en.unlockHelp), findsOneWidget);
-
-      await typePassword(tester, 'wrong-password-0');
-
-      expect(find.text(en.errorWrongPassword), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('management-password'))).controller!.text, isEmpty);
-      await unmountAndFlush(tester);
-    });
-
-    testWidgets('no password yet: says where to set one', (tester) async {
-      await signedIn(tester, routes: {'POST /app/admin/unlock': (_) => (409, {'error': 'NO_PASSWORD'})});
-      await openManagement(tester);
-
-      await typePassword(tester, 'anything-1!');
-
-      expect(find.text(en.errorNoPassword), findsOneWidget);
-      await unmountAndFlush(tester);
-    });
-
-    testWidgets('"Show password" reveals what was typed', (tester) async {
-      await signedIn(tester);
-      await openManagement(tester);
-      TextField field() => tester.widget<TextField>(find.byKey(const Key('management-password')));
-      expect(field().obscureText, isTrue);
-
-      await tester.tap(find.text(en.passwordShow));
-      await tester.pump();
-
-      expect(field().obscureText, isFalse);
-      await unmountAndFlush(tester);
-    });
-
-    testWidgets('the right password opens Staff; opening Management again asks nothing', (tester) async {
+    testWidgets('a manager opens Management straight to Staff: no password asked', (tester) async {
       final received = await signedIn(tester);
       await unlocked(tester);
 
       expect(find.byType(StaffScreen), findsOneWidget);
-      expect(received['POST /app/admin/unlock']!.single, {'password': 'first-password-1'});
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      await openManagement(tester);
-      await tester.runAsync(settle);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(StaffScreen), findsOneWidget);
-      expect(received['POST /app/admin/unlock'], hasLength(1)); // no second prompt
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(received.keys, ['GET /app/admin/staff']);
       await unmountAndFlush(tester);
     });
   });
@@ -199,7 +148,7 @@ void main() {
       await unmountAndFlush(tester);
     });
 
-    testWidgets('locked meanwhile (e.g. signed out elsewhere): says so, and the typed name stays', (tester) async {
+    testWidgets('refused meanwhile (e.g. signed out elsewhere): says sign in again, and the typed name stays', (tester) async {
       await signedIn(tester, routes: {'POST /app/admin/staff': (_) => (401, {'error': 'MANAGEMENT_LOCKED'})});
       await unlocked(tester);
 
