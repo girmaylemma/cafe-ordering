@@ -11,7 +11,7 @@
  * deciding at once give one winner.
  */
 import type { ConnectionIdentity } from "./connection";
-import { insertEvent, type Handled, type Notice } from "./events";
+import { insertEvent, type EventActor, type Handled, type Notice } from "./events";
 import { handleItemCommand } from "./items";
 import type { ServerMessage } from "./protocol";
 
@@ -76,9 +76,11 @@ function changed(request: VoidRequestWire): Notice {
   return { tags: ["managers", `waiter:${request.waiterId}`], message };
 }
 
-function audit(sql: SqlStorage, venueId: string, type: string, userId: string, now: number, details: Record<string, unknown>) {
-  insertEvent(sql, { venueId, type, actor: { kind: "staff", userId }, at: now, details });
+function audit(sql: SqlStorage, venueId: string, type: string, actor: EventActor, now: number, details: Record<string, unknown>) {
+  insertEvent(sql, { venueId, type, actor, at: now, details });
 }
+
+const staff = (userId: string): EventActor => ({ kind: "staff", userId });
 
 const refused = (error: Extract<VoidRequestResult, { ok: false }>["error"], store = true): Handled => ({
   result: { ok: false, error },
@@ -122,7 +124,7 @@ export function requestVoid(
     reason,
     now,
   );
-  audit(sql, venueId, "void.requested", waiterId, now, { requestId: msg.requestId, itemId: msg.itemId, reason });
+  audit(sql, venueId, "void.requested", staff(waiterId), now, { requestId: msg.requestId, itemId: msg.itemId, reason });
   const request = wire(sql, msg.requestId)!;
   return { result: { ok: true, request }, events: [], store: true, notices: [changed(request)] };
 }
@@ -139,7 +141,7 @@ export function cancelVoidRequest(sql: SqlStorage, venueId: string, waiterId: st
     .toArray()[0];
   if (row === undefined) return refused("REQUEST_NOT_FOUND");
   if (row.status !== "waiting") return refused("REQUEST_DECIDED");
-  return finish(sql, venueId, msg.requestId, "cancelled", null, waiterId, now);
+  return finish(sql, venueId, msg.requestId, "cancelled", null, staff(waiterId), now);
 }
 
 /** A manager approves (the void happens now) or declines a waiting request. */
@@ -160,7 +162,7 @@ export function decideVoidRequest(
     .toArray()[0];
   if (row === undefined) return refused("REQUEST_NOT_FOUND");
   if (row.status !== "waiting") return refused("REQUEST_DECIDED");
-  if (!msg.approve) return finish(sql, venueId, msg.requestId, "declined", managerId, managerId, now);
+  if (!msg.approve) return finish(sql, venueId, msg.requestId, "declined", managerId, staff(managerId), now);
 
   // The void as the asker would have sent it, approved by this manager (D-57's record shape).
   const voided = handleItemCommand(
@@ -177,21 +179,29 @@ export function decideVoidRequest(
   const result = voided.result as { ok: boolean; alreadyDone?: boolean };
   if (!result.ok || result.alreadyDone === true) {
     // The item moved on (delivered, voided another way): nothing is voided, and both sides hear it.
-    const dropped = finish(sql, venueId, msg.requestId, "dropped", null, managerId, now);
+    const dropped = finish(sql, venueId, msg.requestId, "dropped", null, staff(managerId), now);
     return { ...dropped, result: { ok: false, error: "ITEM_CHANGED" } };
   }
-  const done = finish(sql, venueId, msg.requestId, "approved", managerId, managerId, now);
+  const done = finish(sql, venueId, msg.requestId, "approved", managerId, staff(managerId), now);
   return { ...done, events: voided.events, notices: [...(voided.notices ?? []), ...(done.notices ?? [])] };
 }
 
 /**
- * End a waiting request of this item, if any, because the item is no longer voidable
- * (delivered, voided directly by a manager). Returns the pushes to send.
+ * End a waiting request of this item, if the item can no longer be voided (delivered, voided
+ * directly by a manager, a kitchen undo back to "sent"). Called after every item change; returns
+ * the pushes to send.
  */
-export function dropWaitingRequest(sql: SqlStorage, venueId: string, itemId: string, actorUserId: string, now: number): Notice[] {
-  const row = sql.exec<{ id: string }>("SELECT id FROM void_requests WHERE item_id = ? AND venue_id = ? AND status = 'waiting'", itemId, venueId).toArray()[0];
+export function dropIfNotVoidable(sql: SqlStorage, venueId: string, itemId: string, actor: EventActor, now: number): Notice[] {
+  const row = sql
+    .exec<{ id: string }>(
+      `SELECT r.id FROM void_requests r JOIN order_items i ON i.id = r.item_id
+        WHERE r.item_id = ? AND r.venue_id = ? AND r.status = 'waiting' AND i.state NOT IN ('accepted', 'ready')`,
+      itemId,
+      venueId,
+    )
+    .toArray()[0];
   if (row === undefined) return [];
-  return finish(sql, venueId, row.id, "dropped", null, actorUserId, now).notices ?? [];
+  return finish(sql, venueId, row.id, "dropped", null, actor, now).notices ?? [];
 }
 
 function finish(
@@ -200,13 +210,13 @@ function finish(
   requestId: string,
   status: Exclude<VoidRequestStatus, "waiting">,
   decidedBy: string | null,
-  actorUserId: string,
+  actor: EventActor,
   now: number,
 ): Handled {
   sql.exec("UPDATE void_requests SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?", status, decidedBy, now, requestId);
   const type = { approved: "void.approved", declined: "void.declined", cancelled: "void.request_cancelled", dropped: "void.request_dropped" }[status];
   const request = wire(sql, requestId)!;
-  audit(sql, venueId, type, actorUserId, now, { requestId, itemId: request.itemId });
+  audit(sql, venueId, type, actor, now, { requestId, itemId: request.itemId });
   return { result: { ok: true, request }, events: [], store: true, notices: [changed(request)] };
 }
 

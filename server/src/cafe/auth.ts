@@ -272,46 +272,17 @@ export function changeOwnPin(
   return { ok: true };
 }
 
-export type VoidApproval =
-  | { ok: true; approvedBy: string }
-  | { ok: false; error: "MANAGER_PIN_INVALID" | "MANAGER_APPROVAL_REQUIRED" }
-  | { ok: false; error: "MANAGER_LOCKED"; retryAfterMs: number };
+export type VoidApproval = { ok: true; approvedBy: string } | { ok: false; error: "MANAGER_APPROVAL_REQUIRED" };
 
 /**
- * Who approves a void (D-57). With a typed manager PIN: that manager, if the PIN is right.
- * Without one: the signed-in user, but only if they are an active manager.
+ * Who approves a void sent directly (D-57, D-101): the signed-in user, only if they are an active
+ * manager. A waiter asks the managers instead (voidRequests.ts); a typed PIN approves nothing.
  */
-export function approveVoid(
-  sql: SqlStorage,
-  p: {
-    venueId: string;
-    actorUserId: string;
-    typed: { managerId: string; computedHash: string | null } | null;
-    deviceId: string | null;
-    now: number;
-  },
-): VoidApproval {
-  if (p.typed === null) {
-    const role = sql
-      .exec<{ role: StaffRole }>("SELECT role FROM staff WHERE id = ? AND venue_id = ? AND active = 1", p.actorUserId, p.venueId)
-      .toArray()[0]?.role;
-    return role !== undefined && APPROVER_ROLES.includes(role)
-      ? { ok: true, approvedBy: p.actorUserId }
-      : { ok: false, error: "MANAGER_APPROVAL_REQUIRED" };
-  }
-
-  const check = checkPin(sql, {
-    venueId: p.venueId,
-    userId: p.typed.managerId,
-    computedHash: p.typed.computedHash,
-    allowedRoles: APPROVER_ROLES,
-    deviceId: p.deviceId,
-    now: p.now,
-  });
-  if (check.ok) return { ok: true, approvedBy: check.user.id };
-  return check.error === "LOCKED"
-    ? { ok: false, error: "MANAGER_LOCKED", retryAfterMs: check.retryAfterMs }
-    : { ok: false, error: "MANAGER_PIN_INVALID" };
+export function approveVoid(sql: SqlStorage, p: { venueId: string; actorUserId: string }): VoidApproval {
+  const role = sql
+    .exec<{ role: StaffRole }>("SELECT role FROM staff WHERE id = ? AND venue_id = ? AND active = 1", p.actorUserId, p.venueId)
+    .toArray()[0]?.role;
+  return role !== undefined && APPROVER_ROLES.includes(role) ? { ok: true, approvedBy: p.actorUserId } : { ok: false, error: "MANAGER_APPROVAL_REQUIRED" };
 }
 
 /** An active manager of this café: may act on any table (D-46, D-78). */
