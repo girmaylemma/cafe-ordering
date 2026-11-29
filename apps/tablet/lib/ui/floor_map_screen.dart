@@ -70,7 +70,7 @@ class _FloorMapScreenState extends ConsumerState<FloorMapScreen> {
             key: const Key('floor-menu'),
             itemBuilder: (_) => [
               PopupMenuItem<void>(onTap: () => showChangePinDialog(context, widget.user), child: Text(context.l10n.floorChangePin)),
-              // Managers only (the server refuses others anyway); the password is asked once per sign-in (M2).
+              // Managers only (the server refuses others anyway): they signed in with their password (D-100).
               if (widget.user.role == 'manager')
                 PopupMenuItem<void>(onTap: () => openManagement(context), child: Text(context.l10n.floorManagement)),
             ],

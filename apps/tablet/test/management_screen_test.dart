@@ -55,7 +55,7 @@ Future<void> openManagement(WidgetTester tester) async {
 }
 
 /// A manager opens Management: the Staff screen loads at once.
-Future<void> unlocked(WidgetTester tester) async {
+Future<void> openStaff(WidgetTester tester) async {
   await openManagement(tester);
   await tester.runAsync(settle);
   await tester.pumpAndSettle();
@@ -74,7 +74,7 @@ void main() {
 
     testWidgets('a manager opens Management straight to Staff: no password asked', (tester) async {
       final received = await signedIn(tester);
-      await unlocked(tester);
+      await openStaff(tester);
 
       expect(find.byType(StaffScreen), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
@@ -86,7 +86,7 @@ void main() {
   group('the Staff screen', () {
     testWidgets('lists everyone with role and language; inactive people and managers have no actions', (tester) async {
       await signedIn(tester);
-      await unlocked(tester);
+      await openStaff(tester);
 
       expect(find.descendant(of: row('Hana'), matching: find.textContaining(en.roleWaiter)), findsOneWidget);
       expect(find.descendant(of: row('Hana'), matching: find.textContaining(languageNames['am']!)), findsOneWidget);
@@ -100,7 +100,7 @@ void main() {
 
     testWidgets('Add waiter sends name, role and PIN; says the PIN is temporary; clears the PIN', (tester) async {
       final received = await signedIn(tester, routes: {'POST /app/admin/staff': (_) => (201, {'staff': {'id': 'selam'}})});
-      await unlocked(tester);
+      await openStaff(tester);
 
       await tester.enterText(find.byKey(const Key('staff-name')), 'Selam');
       await tester.enterText(find.byKey(const Key('staff-pin')), '4321');
@@ -117,7 +117,7 @@ void main() {
 
     testWidgets("Reset PIN asks for the new temporary PIN and confirms", (tester) async {
       final received = await signedIn(tester, routes: {'POST /app/admin/staff/hana/pin': (_) => (200, <String, Object>{})});
-      await unlocked(tester);
+      await openStaff(tester);
 
       await tester.tap(find.byKey(const Key('reset-hana')));
       await tester.pumpAndSettle();
@@ -134,7 +134,7 @@ void main() {
 
     testWidgets('Deactivate asks first, then confirms', (tester) async {
       final received = await signedIn(tester, routes: {'POST /app/admin/staff/hana/deactivate': (_) => (200, <String, Object>{})});
-      await unlocked(tester);
+      await openStaff(tester);
 
       await tester.tap(find.byKey(const Key('deactivate-hana')));
       await tester.pumpAndSettle();
@@ -150,7 +150,7 @@ void main() {
 
     testWidgets('refused meanwhile (e.g. signed out elsewhere): says sign in again, and the typed name stays', (tester) async {
       await signedIn(tester, routes: {'POST /app/admin/staff': (_) => (401, {'error': 'MANAGEMENT_LOCKED'})});
-      await unlocked(tester);
+      await openStaff(tester);
 
       await tester.enterText(find.byKey(const Key('staff-name')), 'Selam');
       await tester.enterText(find.byKey(const Key('staff-pin')), '4321');
