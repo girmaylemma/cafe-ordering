@@ -26,6 +26,7 @@ const STATUS: Record<AdminError, number> = {
   INVALID_PASSWORD: 400,
   SAME_PASSWORD: 400,
   LOCKED: 423,
+  AMBIGUOUS_NAME: 409,
 };
 
 /**
@@ -144,6 +145,7 @@ export async function handleAdmin(request: Request, env: Env): Promise<Response>
  * The developer's installer routes (D-64), protected by INSTALLER_SECRET; café staff never use them.
  *   POST /installer/venues                      create a café and its first manager (D-97)
  *   POST /installer/venues/:venueId/managers    add a manager (until the developer console, M4)
+ *   POST /installer/venues/:venueId/managers/password   set a manager's password, found by name
  */
 export async function handleInstaller(request: Request, env: Env): Promise<Response> {
   const given = request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
@@ -151,6 +153,16 @@ export async function handleInstaller(request: Request, env: Env): Promise<Respo
   if (!secret || given === undefined || !timingSafeEqualText(given, secret)) return json(401, { error: "UNAUTHORIZED" });
 
   const path = new URL(request.url).pathname;
+  const resetPassword = path.match(/^\/installer\/venues\/([^/]+)\/managers\/password$/);
+  if (resetPassword !== null) {
+    const venueId = decodeURIComponent(resetPassword[1] ?? "");
+    if (!isValidVenueId(venueId)) return json(404, { error: "NOT_FOUND" });
+    const body = await readJson(request);
+    if (body === null) return json(400, { error: "INVALID_REQUEST" });
+    const cafe = env.CAFE.get(env.CAFE.idFromName(venueId));
+    const result = await cafe.installerResetPassword({ name: body.name, password: body.password });
+    return result.ok ? json(200, {}) : json(STATUS[result.error], { error: result.error });
+  }
   const addManager = path.match(/^\/installer\/venues\/([^/]+)\/managers$/);
   if (addManager !== null) {
     const venueId = decodeURIComponent(addManager[1] ?? "");

@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "types": "wrangler types --include-runtime=false",
     "new-cafe": "node scripts/new-cafe.mjs",
-    "new-manager": "node scripts/new-manager.mjs"
+    "new-manager": "node scripts/new-manager.mjs",
+    "reset-manager-password": "node scripts/reset-manager-password.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.6.1",

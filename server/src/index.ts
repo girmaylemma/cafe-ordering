@@ -35,7 +35,7 @@ export default {
     // Everything else under /admin is the dashboard's files (Cloudflare Access protects /admin).
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return serveDashboard(request, env.ASSETS);
     if (url.pathname === "/app/admin/staff" || url.pathname.startsWith("/app/admin/staff/")) return appStaff(request, env, url);
-    if (route === "POST /installer/venues" || (request.method === "POST" && /^\/installer\/venues\/[^/]+\/managers$/.test(url.pathname))) {
+    if (route === "POST /installer/venues" || (request.method === "POST" && /^\/installer\/venues\/[^/]+\/managers(\/password)?$/.test(url.pathname))) {
       return handleInstaller(request, env);
     }
 

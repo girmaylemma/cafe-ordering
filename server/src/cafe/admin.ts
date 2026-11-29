@@ -19,7 +19,8 @@ export type AdminError =
   | "INVALID_CREDENTIALS"
   | "INVALID_PASSWORD"
   | "SAME_PASSWORD"
-  | "LOCKED";
+  | "LOCKED"
+  | "AMBIGUOUS_NAME";
 
 /** `retryAfterMs` comes with LOCKED (M1b). */
 export type AdminResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: AdminError; retryAfterMs?: number };

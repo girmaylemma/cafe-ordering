@@ -222,3 +222,56 @@ describe("managing staff from the app with the token (M2)", () => {
     await locked(await app("GET", "/staff"));
   });
 });
+
+describe("the developer resets a manager's password (installer, M2)", () => {
+  const INSTALLER = { Authorization: "Bearer test-installer-secret", "Content-Type": "application/json" };
+  const reset = (venueId: string, body: unknown, auth: Record<string, string> = INSTALLER) =>
+    call("POST", `/installer/venues/${venueId}/managers/password`, { headers: auth, body });
+
+  it("sets a new password for the manager with that name: Management opens with it, and it is audited without it", async () => {
+    const { tablet, session, venueId } = await managerOnTablet(); // password "first-password-1"
+
+    const response = await reset(venueId, { name: "Abebe", password: "reset-by-dev-1!" });
+
+    expect(response.status).toBe(200);
+    expect((await unlock(tablet, session, "first-password-1")).status).toBe(401); // the old one no longer works
+    expect((await unlock(tablet, session, "reset-by-dev-1!")).status).toBe(200);
+    const events = await cafeDo(venueId).auditLog(40);
+    expect(events).toContainEqual(expect.objectContaining({ type: "auth.password_reset", actor: { kind: "installer" } }));
+    expect(JSON.stringify(events)).not.toContain("reset-by-dev-1!");
+  });
+
+  it("also gives a first password to a manager who never had one, and clears a password lock", async () => {
+    const { tablet, session, venueId } = await managerOnTablet();
+    for (let i = 0; i < 5; i++) await unlock(tablet, session, "wrong-password-0");
+    expect((await unlock(tablet, session, "first-password-1")).status).toBe(423); // locked
+
+    expect((await reset(venueId, { name: "Abebe", password: "reset-by-dev-1!" })).status).toBe(200);
+
+    expect((await unlock(tablet, session, "reset-by-dev-1!")).status).toBe(200);
+  });
+
+  it.each([
+    ["a wrong installer secret", { name: "Abebe", password: "reset-by-dev-1!" }, { ...INSTALLER, Authorization: "Bearer wrong" }, 401, "UNAUTHORIZED"],
+    ["no manager with that name", { name: "Nobody", password: "reset-by-dev-1!" }, INSTALLER, 404, "NOT_FOUND"],
+    ["a password that breaks the rule", { name: "Abebe", password: "short" }, INSTALLER, 400, "INVALID_PASSWORD"],
+  ])("refuses %s", async (_label, body, auth, status, error) => {
+    const { venueId } = await managerOnTablet({ withPassword: false });
+
+    const response = await reset(venueId, body, auth);
+
+    expect(response.status).toBe(status);
+    expect(await json(response)).toEqual({ error });
+  });
+
+  it("a waiter's name is not found (managers only), and two managers with the same name are refused", async () => {
+    const { venueId, managerEmail } = await managerOnTablet();
+    await admin("POST", "/admin/api/staff", managerEmail, { name: "Hana", role: "waiter", pin: "1234" });
+    expect((await reset(venueId, { name: "Hana", password: "reset-by-dev-1!" })).status).toBe(404);
+
+    await call("POST", `/installer/venues/${venueId}/managers`, { headers: INSTALLER, body: { name: "Abebe", email: `abebe2-${Date.now()}@example.com`, pin: "135790" } });
+    const twice = await reset(venueId, { name: "Abebe", password: "reset-by-dev-1!" });
+    expect(twice.status).toBe(409);
+    expect(await json(twice)).toEqual({ error: "AMBIGUOUS_NAME" });
+  });
+});

@@ -53,7 +53,7 @@ import { waiterLines } from "./lines";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
 import { findManagementActor, issueManagementToken } from "./management";
-import { checkPassword, setOwnPassword } from "./passwords";
+import { checkPassword, isValidPassword, setOwnPassword } from "./passwords";
 import {
   isId,
   MAX_CATCH_UP_EVENTS,
@@ -216,6 +216,39 @@ export class CafeDO extends DurableObject<Env> {
     if (!created.ok) return fail(created.error === "STAFF_EXISTS" ? "INVALID_INPUT" : created.error);
     insertEvent(this.ctx.storage.sql, { venueId: venue.id, type: "staff.created", actor: { kind: "installer" }, at: Date.now(), details: { staffId: id, role: "manager" } });
     return { ok: true, manager: { id } };
+  }
+
+  /**
+   * Installer only: the developer sets a manager's password, found by exact name (M2; a forgotten
+   * password otherwise has no way out until the developer console, M4). Clears a password lock.
+   * Not yet forced to change: that comes with M4's in-app "choose your password".
+   */
+  async installerResetPassword(input: { name: unknown; password: unknown }): Promise<AdminResult> {
+    const sql = this.ctx.storage.sql;
+    const venue = sql.exec<{ id: string }>("SELECT id FROM venue").toArray()[0];
+    if (venue === undefined) return fail("NOT_FOUND");
+    const { name, password } = input;
+    if (typeof name !== "string" || typeof password !== "string") return fail("INVALID_INPUT");
+    const managers = () =>
+      sql.exec<{ id: string }>("SELECT id FROM staff WHERE venue_id = ? AND active = 1 AND role = 'manager' AND name = ?", venue.id, name.trim()).toArray();
+    const found = managers();
+    if (found.length === 0) return fail("NOT_FOUND");
+    if (found.length > 1) return fail("AMBIGUOUS_NAME");
+    if (!isValidPassword(password)) return fail("INVALID_PASSWORD");
+    const salt = randomSecret(16);
+    const hash = await passwordHash(this.env.SERVER_SECRET, salt, password);
+
+    // After the await, synchronous (D-37): the same one manager still.
+    const again = managers();
+    if (again.length !== 1 || again[0]!.id !== found[0]!.id) return fail("NOT_FOUND");
+    sql.exec(
+      "UPDATE staff SET password_salt = ?, password_hash = ?, failed_password_attempts = 0, password_locked_until = NULL WHERE id = ?",
+      salt,
+      hash,
+      found[0]!.id,
+    );
+    insertEvent(sql, { venueId: venue.id, type: "auth.password_reset", actor: { kind: "installer" }, at: Date.now(), details: { staffId: found[0]!.id } });
+    return { ok: true };
   }
 
   adminMe(actorId: string): AdminResult<{
