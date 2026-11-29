@@ -98,6 +98,21 @@ describe("PIN sign-in", () => {
     expect(await signIn(TEST_PIN)).toMatchObject({ ok: false, error: "LOCKED" });
   });
 
+  it("a manager cannot sign in with their PIN (USE_PASSWORD), and nothing is counted against it (D-100)", async () => {
+    const { cafe, signIn } = await setup();
+    await ensureStaff(cafe, "abebe", "manager"); // PIN 123456
+
+    expect(await signIn("123456", "abebe")).toEqual({ ok: false, error: "USE_PASSWORD" });
+    for (let i = 0; i < 6; i++) expect(await signIn("000000", "abebe")).toEqual({ ok: false, error: "USE_PASSWORD" });
+
+    // The PIN still approves voids: its counter is untouched, nothing is locked.
+    const [row] = await sql<{ failed_pin_attempts: number; locked_until: number | null }>(
+      cafe,
+      "SELECT failed_pin_attempts, locked_until FROM staff WHERE id = 'abebe'",
+    );
+    expect(row).toEqual({ failed_pin_attempts: 0, locked_until: null });
+  });
+
   it("a deactivated staff member cannot sign in", async () => {
     const { cafe, signIn } = await setup();
     expect(await cafe.deactivateStaff("hana")).toEqual({ ok: true });

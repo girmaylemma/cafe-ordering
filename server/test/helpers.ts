@@ -1,6 +1,7 @@
 /** Shared test helpers: a fresh café, seeded data, and test tablets connected over WebSocket. */
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { passwordHash } from "../src/auth/crypto";
 import type { ServerMessage } from "../src/cafe/protocol";
 
 export const VENUE = "venue-abebe";
@@ -92,11 +93,21 @@ export async function ensureStaff(cafe: Cafe, userId: string, role: "waiter" | "
   return { pin };
 }
 
-/** A paired waiter tablet with `userId` signed in (a manager can sign in on it too). */
+/** Every test manager's password (managers sign in with it, D-100). */
+export const TEST_PASSWORD = "test-pass-1!";
+
+/** A paired waiter tablet with `userId` signed in: a waiter with their PIN, a manager with TEST_PASSWORD. */
 export async function signedInWaiter(cafe: Cafe, userId: string, role: "waiter" | "manager" = "waiter") {
   const { pin } = await ensureStaff(cafe, userId, role);
   const device = await pairDevice(cafe, "waiter");
-  const signedIn = await cafe.signIn({ deviceToken: device.token, userId, pin });
+  if (role === "manager") {
+    const salt = "test-salt";
+    await sql(cafe, "UPDATE staff SET password_salt = ?, password_hash = ? WHERE id = ?", salt, await passwordHash(env.SERVER_SECRET, salt, TEST_PASSWORD), userId);
+  }
+  const signedIn =
+    role === "manager"
+      ? await cafe.passwordSignIn({ deviceToken: device.token, userId, password: TEST_PASSWORD })
+      : await cafe.signIn({ deviceToken: device.token, userId, pin });
   if (!signedIn.ok) throw new Error(`signIn failed: ${signedIn.error}`);
   return { ...device, sessionToken: signedIn.sessionToken };
 }

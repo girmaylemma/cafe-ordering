@@ -3,7 +3,7 @@
  * (used from M2). Keyed hash like PINs (D-99), its own lockout, set or changed by the manager
  * through the dashboard until the developer console exists (M4).
  */
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { admin, call, json, newCafe } from "./adminHelpers";
 
@@ -81,7 +81,7 @@ describe("manager passwords (M1b)", () => {
     expect((await setPassword(managerEmail, { newPassword })).status).toBe(200);
   });
 
-  it("5 wrong current passwords lock the password for 5 minutes, but not the PIN sign-in", async () => {
+  it("5 wrong current passwords lock the password for 5 minutes, but not the PIN (it approves voids)", async () => {
     const { managerEmail, venueId, manager } = await withPassword();
 
     for (let i = 0; i < 4; i++) await setPassword(managerEmail, { currentPassword: "wrong-password-0", newPassword: "second-password-2" });
@@ -92,19 +92,11 @@ describe("manager passwords (M1b)", () => {
     expect(rightButLocked.status).toBe(423);
     expect(await cafeDo(venueId).auditLog(30)).toContainEqual(expect.objectContaining({ type: "auth.password_locked" }));
 
-    // The PIN has its own counter: the manager still signs in on a tablet.
-    const created = await json<{ pairingCode: { code: string } }>(await admin("POST", "/admin/api/devices", managerEmail, { name: "Phone", kind: "waiter" }));
-    const paired = await json<{ token: string }>(
-      await call("POST", "/devices/pair", {
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": `10.55.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` },
-        body: { code: created.pairingCode.code },
-      }),
+    // The PIN has its own counter: it is not locked.
+    const row = await runInDurableObject(cafeDo(venueId), (_i, state) =>
+      state.storage.sql.exec<{ failed_pin_attempts: number; locked_until: number | null }>("SELECT failed_pin_attempts, locked_until FROM staff WHERE id = ?", manager.id).one(),
     );
-    const signIn = await call("POST", "/auth/pin", {
-      headers: { Authorization: `Bearer ${paired.token}`, "Content-Type": "application/json" },
-      body: { userId: manager.id, pin: "123456" },
-    });
-    expect(signIn.status).toBe(200);
+    expect(row).toEqual({ failed_pin_attempts: 0, locked_until: null });
   });
 
   it("a change that is not JSON is refused like every dashboard write", async () => {

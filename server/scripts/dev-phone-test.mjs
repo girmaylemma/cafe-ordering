@@ -7,7 +7,8 @@
  * Needs `npx wrangler dev --ip 0.0.0.0` running (after `node scripts/dev-access-vars.mjs`).
  * Safe to run again: it only adds what is missing. It:
  *   1. creates the "Dev Cafe" (first manager "Dev Manager", dev-owner@example.com) if it doesn't exist yet,
- *   2. adds waiters Hana (PIN 1234) and Abel (PIN 5678), manager Meron (PIN 246810), 3 dishes and 3 tables,
+ *   2. adds waiters Hana (PIN 1234) and Abel (PIN 5678), manager Meron (void PIN 246810), 3 dishes and 3 tables,
+ *      and gives every manager the TEST password "dev-pass-123!" (managers sign in with it, D-100),
  *   3. pairs the pretend kitchen (scripts/dev-kitchen.mjs) and
  *   4. prints the phone's pairing code, a kitchen pairing code (a second device running the same
  *      app becomes the real kitchen screen) and the exact command to build the app for this PC.
@@ -138,17 +139,23 @@ async function choose(userId, pin) {
   if (session.mustChangePin) await must("POST", "/auth/pin/change", { currentPin: TEMPORARY, newPin: pin }, { ...auth, "X-Staff-Session": session.sessionToken });
   await signOut(session);
 }
-/** Make sure `person` signs in with `pin`, not temporary. `reset` sets a temporary PIN (null: not possible). */
-async function ensurePin(userId, pin, reset) {
+/** Make sure waiter `name` signs in with `pin`, not temporary. `reset` sets a temporary PIN. */
+async function ensurePin(name, userId, pin, reset) {
   const known = await signIn(userId, pin);
-  if (known.ok && !known.mustChangePin) return signOut(known); // already right: nothing to do
-  if (!known.ok) {
-    const temporary = await signIn(userId, TEMPORARY); // left over from an interrupted run?
-    if (temporary.ok && temporary.mustChangePin) return choose(userId, pin);
+  if (known.ok && !known.mustChangePin) {
+    await signOut(known); // already right: nothing to do
+    return true;
   }
-  if (reset === null) stop(`${userId}'s PIN is not the one in the guide, and only the developer can reset a manager (npm run new-manager adds a new one).`);
+  if (!known.ok && known.error !== "LOCKED") {
+    const temporary = await signIn(userId, TEMPORARY); // left over from an interrupted run?
+    if (temporary.ok && temporary.mustChangePin) {
+      await choose(userId, pin);
+      return true;
+    }
+  }
   await reset(TEMPORARY);
   await choose(userId, pin);
+  return true;
 }
 
 const staff = (await admin("GET", "/staff")).staff;
@@ -158,21 +165,28 @@ for (const [name, pin] of [["Hana", "1234"], ["Abel", "5678"]]) {
     person = (await admin("POST", "/staff", { name, role: "waiter", pin: TEMPORARY })).staff;
     await choose(person.id, pin);
   } else {
-    await ensurePin(person.id, pin, (temporary) => admin("POST", `/staff/${person.id}/pin`, { pin: temporary }));
+    await ensurePin(name, person.id, pin, (temporary) => admin("POST", `/staff/${person.id}/pin`, { pin: temporary }));
   }
 }
-// Only the developer adds managers (D-97): through the installer route. A manager's PIN cannot be
-// reset from the dashboard, so an existing Meron is only checked.
-const meron = staff.find((s) => s.name === "Meron" && s.active);
-if (meron === undefined) {
-  const venueId = (await admin("GET", "/me")).venue.id;
-  const added = await must("POST", `/installer/venues/${venueId}/managers`, { name: "Meron", email: "meron@dev-cafe.example", pin: TEMPORARY }, installer);
-  await choose(added.manager.id, "246810");
-} else {
-  await ensurePin(meron.id, "246810", null);
+// Only the developer adds managers (D-97): through the installer route. Managers sign in with their
+// password (D-100); their PIN only approves voids, and a PIN set by the installer works for that.
+const venueId = (await admin("GET", "/me")).venue.id;
+if (!staff.some((s) => s.name === "Meron" && s.active)) {
+  await must("POST", `/installer/venues/${venueId}/managers`, { name: "Meron", email: "meron@dev-cafe.example", pin: "246810" }, installer);
 }
 if (helper !== null) await admin("POST", `/devices/${helper.id}/revoke`, {});
-console.log("✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager, PIN 246810)");
+
+// Every manager gets the TEST password, set again on every run (test data, like the PINs above).
+const PASSWORD = "dev-pass-123!";
+const managers = (await admin("GET", "/staff")).staff.filter((s) => s.role === "manager" && s.active).map((s) => s.name);
+const withPassword = [];
+for (const name of [...new Set(managers)]) {
+  const reset = await call("POST", `/installer/venues/${venueId}/managers/password`, { name, password: PASSWORD }, installer);
+  if (reset.ok) withPassword.push(name);
+  else console.log(`! Could not set ${name}'s password: ${reset.error ?? reset.status}${reset.error === "AMBIGUOUS_NAME" ? " (two managers have this name)" : ""}`);
+}
+console.log("✓ Staff: Hana (waiter, PIN 1234), Abel (waiter, PIN 5678), Meron (manager, void PIN 246810 unless she changed it)");
+console.log(`✓ Manager password ${PASSWORD} for: ${withPassword.join(", ") || "nobody"}`);
 
 // Amharic names too (F4b), so both names show; added to an existing test café when missing.
 let food = (await admin("GET", "/categories")).categories.find((c) => c.nameEn === "Food");
@@ -207,7 +221,8 @@ const ip = addresses[0] ?? "<PC-IP>";
 console.log(`
 ==================================================================
   PHONE PAIRING CODE:     ${phone.pairingCode.code}      (works for 10 minutes)
-  Waiters: Hana PIN 1234, Abel PIN 5678     Manager: Meron PIN 246810
+  Waiters: Hana PIN 1234, Abel PIN 5678
+  Managers (${withPassword.join(", ")}): password ${PASSWORD}     Meron's void PIN 246810
 
   KITCHEN PAIRING CODE:   ${kitchenTablet.pairingCode.code}      (a 2nd phone/tablet = kitchen screen)
 ==================================================================

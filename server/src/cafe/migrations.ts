@@ -155,4 +155,28 @@ export const CAFE_MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE staff ADD COLUMN password_locked_until INTEGER",
     ],
   },
+  {
+    version: 11,
+    description: "management tokens: unlock Management in the app with the password (M2, D-100)",
+    statements: [
+      // Only the hash of the token; bound to the PIN session and the tablet; expires with the session.
+      `CREATE TABLE management_tokens (
+         token_hash    TEXT PRIMARY KEY,
+         venue_id      TEXT NOT NULL,
+         user_id       TEXT NOT NULL,
+         device_id     TEXT NOT NULL,
+         session_hash  TEXT NOT NULL,
+         created_at    INTEGER NOT NULL,
+         expires_at    INTEGER NOT NULL
+       ) STRICT`,
+    ],
+  },
+  {
+    version: 12,
+    description: "how each session signed in: managers with a password, waiters with a PIN (M2, D-100)",
+    statements: [
+      // Every older session counts as a PIN session, the weaker kind: none gains Management.
+      "ALTER TABLE staff_sessions ADD COLUMN method TEXT NOT NULL DEFAULT 'pin' CHECK (method IN ('pin', 'password'))",
+    ],
+  },
 ];

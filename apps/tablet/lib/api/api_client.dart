@@ -59,6 +59,28 @@ class StaffDownload {
   final String? language;
 }
 
+/// The keys a management call needs (M2, D-100): the tablet and the manager's password session.
+typedef ManagementKeys = ({String device, String session});
+
+/// One person on the Staff screen (M2). No PIN data ever comes from the server.
+class StaffEntry {
+  const StaffEntry({required this.id, required this.name, required this.role, required this.active, this.language});
+  factory StaffEntry.fromJson(Map<String, dynamic> json) => StaffEntry(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        role: json['role'] as String,
+        active: json['active'] as bool,
+        language: json['language'] as String?,
+      );
+  final String id;
+  final String name;
+  final String role;
+  final bool active;
+
+  /// Their own language, or null when they follow the café's.
+  final String? language;
+}
+
 class SessionResult {
   const SessionResult({required this.sessionToken, required this.user, this.mustChangePin = false});
   final String sessionToken;
@@ -118,11 +140,43 @@ class ApiClient {
     );
   }
 
+  /// A manager's sign-in, with their password (D-100): the session may open Management.
+  Future<SessionResult> passwordSignIn(String deviceToken, String userId, String password) async {
+    final json = await _send('POST', '/auth/password', deviceToken: deviceToken, body: {'userId': userId, 'password': password});
+    return SessionResult(
+      sessionToken: json['sessionToken'] as String,
+      user: StaffMember.fromJson(json['user'] as Map<String, dynamic>),
+      mustChangePin: false, // a temporary PIN never holds back a password sign-in
+    );
+  }
+
   /// Change your own PIN (M1a); also the way out of a temporary one. Throws [ApiException] with
   /// INVALID_CREDENTIALS, LOCKED, INVALID_PIN, SAME_PIN or SESSION_ENDED.
   Future<void> changePin(String deviceToken, String sessionToken, String currentPin, String newPin) async {
     await _send('POST', '/auth/pin/change',
         deviceToken: deviceToken, sessionToken: sessionToken, body: {'currentPin': currentPin, 'newPin': newPin});
+  }
+
+  // ---------- Management (M2, D-100): a manager's password sign-in, nothing more ----------
+
+  Future<List<StaffEntry>> managementStaff(ManagementKeys keys) async {
+    final json = await _send('GET', '/app/admin/staff', deviceToken: keys.device, sessionToken: keys.session);
+    return [for (final s in json['staff'] as List) StaffEntry.fromJson(s as Map<String, dynamic>)];
+  }
+
+  Future<void> addWaiter(ManagementKeys keys, String name, String pin) async {
+    await _send('POST', '/app/admin/staff',
+        deviceToken: keys.device, sessionToken: keys.session, body: {'name': name, 'role': 'waiter', 'pin': pin});
+  }
+
+  Future<void> resetStaffPin(ManagementKeys keys, String staffId, String pin) async {
+    await _send('POST', '/app/admin/staff/${Uri.encodeComponent(staffId)}/pin',
+        deviceToken: keys.device, sessionToken: keys.session, body: {'pin': pin});
+  }
+
+  Future<void> deactivateStaff(ManagementKeys keys, String staffId) async {
+    await _send('POST', '/app/admin/staff/${Uri.encodeComponent(staffId)}/deactivate',
+        deviceToken: keys.device, sessionToken: keys.session, body: const {});
   }
 
   Future<void> signOut(String deviceToken, String sessionToken) async {

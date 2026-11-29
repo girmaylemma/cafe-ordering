@@ -6,6 +6,7 @@ import {
   changeOwnPin,
   completeSignIn,
   findLiveSession,
+  insertSession,
   type ChangePinResult,
   findPairedDevice,
   isManagerHere,
@@ -52,7 +53,8 @@ import { mergeSession, moveSession, transferSession } from "./tableMoves";
 import { waiterLines } from "./lines";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
-import { setOwnPassword } from "./passwords";
+import { findManagementActor } from "./management";
+import { checkPassword, isValidPassword, setOwnPassword } from "./passwords";
 import {
   isId,
   MAX_CATCH_UP_EVENTS,
@@ -215,6 +217,39 @@ export class CafeDO extends DurableObject<Env> {
     if (!created.ok) return fail(created.error === "STAFF_EXISTS" ? "INVALID_INPUT" : created.error);
     insertEvent(this.ctx.storage.sql, { venueId: venue.id, type: "staff.created", actor: { kind: "installer" }, at: Date.now(), details: { staffId: id, role: "manager" } });
     return { ok: true, manager: { id } };
+  }
+
+  /**
+   * Installer only: the developer sets a manager's password, found by exact name (M2; a forgotten
+   * password otherwise has no way out until the developer console, M4). Clears a password lock.
+   * Not yet forced to change: that comes with M4's in-app "choose your password".
+   */
+  async installerResetPassword(input: { name: unknown; password: unknown }): Promise<AdminResult> {
+    const sql = this.ctx.storage.sql;
+    const venue = sql.exec<{ id: string }>("SELECT id FROM venue").toArray()[0];
+    if (venue === undefined) return fail("NOT_FOUND");
+    const { name, password } = input;
+    if (typeof name !== "string" || typeof password !== "string") return fail("INVALID_INPUT");
+    const managers = () =>
+      sql.exec<{ id: string }>("SELECT id FROM staff WHERE venue_id = ? AND active = 1 AND role = 'manager' AND name = ?", venue.id, name.trim()).toArray();
+    const found = managers();
+    if (found.length === 0) return fail("NOT_FOUND");
+    if (found.length > 1) return fail("AMBIGUOUS_NAME");
+    if (!isValidPassword(password)) return fail("INVALID_PASSWORD");
+    const salt = randomSecret(16);
+    const hash = await passwordHash(this.env.SERVER_SECRET, salt, password);
+
+    // After the await, synchronous (D-37): the same one manager still.
+    const again = managers();
+    if (again.length !== 1 || again[0]!.id !== found[0]!.id) return fail("NOT_FOUND");
+    sql.exec(
+      "UPDATE staff SET password_salt = ?, password_hash = ?, failed_password_attempts = 0, password_locked_until = NULL WHERE id = ?",
+      salt,
+      hash,
+      found[0]!.id,
+    );
+    insertEvent(sql, { venueId: venue.id, type: "auth.password_reset", actor: { kind: "installer" }, at: Date.now(), details: { staffId: found[0]!.id } });
+    return { ok: true };
   }
 
   adminMe(actorId: string): AdminResult<{
@@ -643,6 +678,78 @@ export class CafeDO extends DurableObject<Env> {
       if (device === null) return { ok: false, error: "UNAUTHORIZED_DEVICE" };
       return completeSignIn(sql, { device, userId: input.userId, computedHash, sessionToken, sessionHash, now: Date.now() });
     });
+  }
+
+  /**
+   * A manager signs in on a phone with their password (M2 rework, D-100). Only active managers who
+   * have a password; anyone else gets INVALID_CREDENTIALS without a failure counted. The session is
+   * a 'password' session: that is what opens Management, and a temporary PIN never holds it back.
+   */
+  async passwordSignIn(input: { deviceToken: string; userId: string; password: string }): Promise<SignInResult | Fail<"NO_PASSWORD">> {
+    const sql = this.ctx.storage.sql;
+    const deviceTokenHash = await sha256Hex(input.deviceToken);
+    // Who is signing in, checked again after the awaits (D-37).
+    const who = () => {
+      const device = findPairedDevice(sql, deviceTokenHash);
+      if (device === null) return { ok: false as const, error: "UNAUTHORIZED_DEVICE" as const };
+      if (device.kind !== "waiter") return { ok: false as const, error: "NOT_A_WAITER_DEVICE" as const };
+      const manager = sql
+        .exec<{ id: string; name: string; language: Language | null; password_salt: string | null }>(
+          "SELECT id, name, lang AS language, password_salt FROM staff WHERE id = ? AND venue_id = ? AND active = 1 AND role = 'manager'",
+          input.userId,
+          device.venue_id,
+        )
+        .toArray()[0];
+      if (manager === undefined) return { ok: false as const, error: "INVALID_CREDENTIALS" as const };
+      if (manager.password_salt === null) return { ok: false as const, error: "NO_PASSWORD" as const };
+      return { ok: true as const, device, manager, salt: manager.password_salt };
+    };
+    const before = who();
+    if (!before.ok) return before;
+    const sessionToken = randomSecret();
+    const [computedHash, sessionHash] = await Promise.all([passwordHash(this.env.SERVER_SECRET, before.salt, input.password), sha256Hex(sessionToken)]);
+
+    const after = who();
+    if (!after.ok) return after;
+    if (after.salt !== before.salt) return { ok: false, error: "INVALID_CREDENTIALS" }; // the password changed meanwhile
+    const now = Date.now();
+    const check = checkPassword(sql, { venueId: after.device.venue_id, userId: after.manager.id, computedHash, now });
+    if (!check.ok) return check.error === "LOCKED" ? check : { ok: false, error: "INVALID_CREDENTIALS" };
+    const expiresAt = insertSession(sql, { sessionHash, venueId: after.device.venue_id, userId: after.manager.id, deviceId: after.device.id, now, method: "password" });
+    const { id, name, language } = after.manager;
+    return { ok: true, sessionToken, user: { id, name, role: "manager", language }, expiresAt, mustChangePin: false };
+  }
+
+  /**
+   * Staff management from the app (M2, D-100): the same café methods as the dashboard, run as the
+   * manager who signed in with their password. Any problem with the session or the tablet is
+   * MANAGEMENT_LOCKED (the app says: sign in again with your password).
+   */
+  async appStaff(
+    auth: { deviceToken: string; sessionToken: string },
+    action:
+      | { kind: "list" }
+      | { kind: "create"; body: Record<string, unknown> }
+      | { kind: "deactivate"; staffId: string }
+      | { kind: "pin"; staffId: string; pin: unknown },
+  ): Promise<AdminResult<object> | { ok: false; error: "MANAGEMENT_LOCKED" }> {
+    const [deviceTokenHash, sessionHash] = await Promise.all([sha256Hex(auth.deviceToken), sha256Hex(auth.sessionToken)]);
+    const sql = this.ctx.storage.sql;
+    const device = findPairedDevice(sql, deviceTokenHash);
+    const actor = device === null ? null : findManagementActor(sql, { deviceId: device.id, sessionHash, now: Date.now() });
+    if (actor === null) return { ok: false, error: "MANAGEMENT_LOCKED" };
+    switch (action.kind) {
+      case "list":
+        return this.adminListStaff(actor);
+      case "create": {
+        const b = action.body;
+        return this.adminCreateStaff(actor, { name: b.name, role: b.role, pin: b.pin, email: b.email ?? null });
+      }
+      case "deactivate":
+        return this.adminDeactivateStaff(actor, action.staffId);
+      case "pin":
+        return this.adminResetPin(actor, action.staffId, action.pin);
+    }
   }
 
   /** A signed-in person changes their own PIN (M1a): also the way out of a temporary one. */

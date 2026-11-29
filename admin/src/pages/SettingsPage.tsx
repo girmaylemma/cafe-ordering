@@ -87,7 +87,7 @@ function stillNeeded(password: string): string[] {
 }
 
 /**
- * The manager's own password (M1b, D-99): it unlocks the app's management screens (M2). Set here
+ * The manager's own password (M1b, D-99): they sign in on the phone with it (D-100). Set here
  * until the developer console exists (M4). Passwords never stay on screen after a save or refusal.
  */
 function PasswordCard() {

@@ -105,17 +105,23 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
   }
 
-  Future<void> signIn(String userId, String pin) async {
+  /// A waiter signs in with their PIN.
+  Future<void> signIn(String userId, String pin) => _signIn((token) => _api.signIn(token, userId, pin), temporaryPin: pin);
+
+  /// A manager signs in with their password (D-100). Same states as [signIn].
+  Future<void> signInWithPassword(String userId, String password) => _signIn((token) => _api.passwordSignIn(token, userId, password));
+
+  Future<void> _signIn(Future<SessionResult> Function(String deviceToken) call, {String? temporaryPin}) async {
     final device = await _store.loadDevice();
     if (device == null) {
       state = const AsyncData(Unpaired());
       return;
     }
     try {
-      final result = await _api.signIn(device.token, userId, pin);
-      if (result.mustChangePin) {
+      final result = await call(device.token);
+      if (result.mustChangePin && temporaryPin != null) {
         // Kept in memory only, for choosePin (the typed PIN is the "current" one).
-        _pending = (session: SignedInUser(sessionToken: result.sessionToken, user: result.user), temporaryPin: pin);
+        _pending = (session: SignedInUser(sessionToken: result.sessionToken, user: result.user), temporaryPin: temporaryPin);
         state = AsyncData(MustChangePin(device.info, result.user));
         return;
       }

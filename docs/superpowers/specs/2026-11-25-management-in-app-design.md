@@ -120,7 +120,8 @@ A forgotten one is reset by the level above (a manager's by the developer).
 - On a **waiter-type device** (the ones staff sign in on), a signed-in manager sees a
   **Management** entry. Waiters never see it, and the server refuses them anyway.
 - Opening it asks for the **password**. The server answers with a **management token**: random,
-  only its hash stored, bound to that PIN session and device, valid **15 minutes**, ended by
+  only its hash stored, bound to that PIN session and device, valid **until sign-out** (asked once per sign-in: the owner's
+  choice in M2, D-100; first planned as 15 minutes), ended by
   sign-out, by deactivating the person, or by revoking the device.
 - Every `/app/admin/*` request carries three things: the **device token**, the **PIN session**, and
   the **management token**. All three must be valid and belong together, and the person must still be
