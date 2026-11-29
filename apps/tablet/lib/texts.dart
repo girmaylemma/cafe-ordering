@@ -35,9 +35,7 @@ String errorText(AppLocalizations t, String code, {Duration? retryAfter}) {
     'SESSION_NOT_FOUND' => t.errorSessionNotFound,
     'TABLE_NOT_FOUND' => t.errorTableNotFound,
     'STAFF_NOT_FOUND' => t.errorStaffNotFound,
-    'MANAGER_PIN_INVALID' => t.errorManagerPinInvalid,
     'MANAGER_APPROVAL_REQUIRED' => t.errorManagerApprovalRequired,
-    'MANAGER_LOCKED' => t.errorManagerLocked(minutes),
     'VOID_NEEDS_REASON' => t.errorVoidNeedsReason,
     'UNDO_EXPIRED' => t.errorUndoExpired,
     'NOTHING_TO_UNDO' => t.errorNothingToUndo,
@@ -47,6 +45,11 @@ String errorText(AppLocalizations t, String code, {Duration? retryAfter}) {
     'SAME_PIN' => t.errorSamePin,
     'PIN_CHANGE_REQUIRED' => t.errorPinChangeRequired,
     'USE_PASSWORD' => t.errorUsePassword,
+    'VOID_REQUEST_EXISTS' => t.errorVoidRequestExists,
+    'REQUEST_DECIDED' => t.errorRequestDecided,
+    'REQUEST_NOT_FOUND' => t.errorRequestDecided,
+    'ITEM_CHANGED' => t.errorItemChanged,
+    'MANAGER_VOIDS_DIRECTLY' => t.errorManagerVoidsDirectly,
     _ => t.errorUnknown(code),
   };
 }

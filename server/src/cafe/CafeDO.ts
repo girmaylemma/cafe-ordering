@@ -51,6 +51,7 @@ import { createOption, createOptionGroup, listOptionGroups, updateOption, update
 import { closeSession, openSession, sendOrder } from "./orders";
 import { mergeSession, moveSession, transferSession } from "./tableMoves";
 import { waiterLines } from "./lines";
+import { cancelVoidRequest, decideVoidRequest, dropIfNotVoidable, requestVoid, waitingRequestsFor } from "./voidRequests";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
 import { findManagementActor } from "./management";
@@ -60,7 +61,6 @@ import {
   MAX_CATCH_UP_EVENTS,
   parseClientMessage,
   type ClientMessage,
-  type ManagerApproval,
   type ServerMessage,
   type WireEvent,
 } from "./protocol";
@@ -132,7 +132,7 @@ export class CafeDO extends DurableObject<Env> {
     const handled = this.#run(
       input.venueId,
       input.idempotencyKey,
-      itemFingerprint(input.itemId, input.command, input.actor, null),
+      itemFingerprint(input.itemId, input.command, input.actor),
       (sql, now) => handleItemCommand(sql, input, now),
     );
     // Item handlers and #run only ever produce item results or the shared errors.
@@ -844,25 +844,18 @@ export class CafeDO extends DurableObject<Env> {
     if (!parsed.ok) return send(ws, { type: "error", error: parsed.error });
     const message = parsed.message;
 
-    if (message.type === "sync") return send(ws, this.#catchUp(identity, message.since));
-
-    // A typed manager PIN is hashed BEFORE the transaction (hashing is async, D-55);
-    // the lockout check and comparison then happen inside it, together with the void.
-    let typed: TypedApproval | null = null;
-    if (message.type === "item.command" && message.approval !== null) {
-      typed = { managerId: message.approval.managerId, computedHash: await this.#hashStaffPin(identity.venueId, message.approval) };
-      // The await let other messages run: make sure this socket is still allowed.
-      if (!this.#stillAuthorized(auth)) {
-        send(ws, { type: "error", error: "SESSION_ENDED" });
-        ws.close(CLOSE_AUTH_ENDED, "session ended");
-        return;
-      }
+    if (message.type === "sync") {
+      send(ws, this.#catchUp(identity, message.since));
+      // Then what waits for this person (D-101), so a phone that was locked sees it now. Only when
+      // something waits: the app clears its list on every sync answer.
+      const requests = waitingRequestsFor(this.ctx.storage.sql, identity);
+      if (requests.length > 0) send(ws, { type: "void.requests", requests });
+      return;
     }
 
     // The actor always comes from the connection, never from the message.
     const actor = actorFor(identity);
-    const deviceId = identity.role === "live" ? null : identity.deviceId;
-    const runnable = actor === null ? null : toRunnable(message, identity.venueId, actor, typed, deviceId);
+    const runnable = actor === null ? null : toRunnable(message, identity.venueId, actor);
     if (runnable === null) return send(ws, { type: "error", error: "NOT_ALLOWED_FOR_CONNECTION" });
 
     const handled = this.#run(identity.venueId, runnable.key, runnable.fingerprintSource, runnable.handler);
@@ -921,14 +914,6 @@ export class CafeDO extends DurableObject<Env> {
       deviceTokenHash,
       sessionHash,
     };
-  }
-
-  /** The keyed hash of a typed PIN, or null if that staff member doesn't exist here. */
-  async #hashStaffPin(venueId: string, approval: ManagerApproval): Promise<string | null> {
-    const salt = this.ctx.storage.sql
-      .exec<{ pin_salt: string }>("SELECT pin_salt FROM staff WHERE id = ? AND venue_id = ?", approval.managerId, venueId)
-      .toArray()[0]?.pin_salt;
-    return salt === undefined ? null : pinHash(this.env.SERVER_SECRET, salt, approval.managerPin);
   }
 
   #stillAuthorized(auth: SocketAuth): boolean {
@@ -1108,19 +1093,11 @@ export class CafeDO extends DurableObject<Env> {
 
 // ---------- helpers ----------
 
-/** A typed manager PIN after hashing; the PIN itself goes no further. */
-interface TypedApproval {
-  managerId: string;
-  computedHash: string | null;
-}
-
 /** Map a command message to its handler, or null if this actor may not send it. */
 function toRunnable(
   message: Exclude<ClientMessage, { type: "sync" }>,
   venueId: string,
   actor: Actor,
-  typed: TypedApproval | null,
-  deviceId: string | null,
 ): Runnable | null {
   if (message.type === "item.command") {
     const input: ItemCommandInput = {
@@ -1132,15 +1109,12 @@ function toRunnable(
     };
     return {
       key: message.idempotencyKey,
-      // The approver's id is part of the command's identity; the PIN never is (it would be stored).
-      fingerprintSource: itemFingerprint(message.itemId, message.command, actor, typed?.managerId ?? null),
+      fingerprintSource: itemFingerprint(message.itemId, message.command, actor),
       handler: (sql, now) => {
-        // A station's void is refused by the state machine (WRONG_ACTOR); only staff voids need approval.
-        if (input.command.type !== "void" || actor.kind !== "staff") return handleItemCommand(sql, input, now);
-        const approval = approveVoid(sql, { venueId, actorUserId: actor.userId, typed, deviceId, now });
-        // Not stored under the key, so the same tap can be retried with the right PIN.
-        if (!approval.ok) return { result: approval, events: [], store: false };
-        return handleItemCommand(sql, { ...input, command: { ...input.command, approvedBy: approval.approvedBy } }, now);
+        const handled = runItemCommand(sql, input, venueId, actor, now);
+        // A waiting void request ends if the item can no longer be voided (D-101).
+        if (handled.events.length === 0) return handled;
+        return { ...handled, notices: [...(handled.notices ?? []), ...dropIfNotVoidable(sql, venueId, input.itemId, actor, now)] };
       },
     };
   }
@@ -1161,6 +1135,12 @@ function toRunnable(
   }
   const fingerprintSource = { message, actor };
   switch (message.type) {
+    case "void.request":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => requestVoid(sql, venueId, waiterId, message, now) };
+    case "void.request.cancel":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => cancelVoidRequest(sql, venueId, waiterId, message, now) };
+    case "void.decide":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => decideVoidRequest(sql, venueId, waiterId, message, now) };
     case "session.open":
       return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => openSession(sql, venueId, waiterId, message, now) };
     case "session.close":
@@ -1177,8 +1157,17 @@ function toRunnable(
 }
 
 /** The same shape for RPC and WebSocket, so the same command matches either way. */
-function itemFingerprint(itemId: string, command: unknown, actor: Actor, approverId: string | null) {
-  return { itemId, command, actor, approverId };
+function itemFingerprint(itemId: string, command: unknown, actor: Actor) {
+  return { itemId, command, actor, approverId: null };
+}
+
+/** An item command; a staff void needs a signed-in manager (D-57; a waiter asks instead, D-101). */
+function runItemCommand(sql: SqlStorage, input: ItemCommandInput, venueId: string, actor: Actor, now: number): Handled {
+  // A station's void is refused by the state machine (WRONG_ACTOR); only staff voids need approval.
+  if (input.command.type !== "void" || actor.kind !== "staff") return handleItemCommand(sql, input, now);
+  const approval = approveVoid(sql, { venueId, actorUserId: actor.userId });
+  if (!approval.ok) return { result: approval, events: [], store: false };
+  return handleItemCommand(sql, { ...input, command: { ...input.command, approvedBy: approval.approvedBy } }, now);
 }
 
 function bearerToken(header: string | null): string | null {

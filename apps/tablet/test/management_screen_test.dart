@@ -65,10 +65,20 @@ Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byT
 
 void main() {
   group('the Management entry', () {
-    testWidgets("a waiter's menu has no Management", (tester) async {
+    testWidgets("a waiter's menu has no Management and no Approvals, but Change my PIN", (tester) async {
       await signedIn(tester, role: 'waiter');
       await openMenu(tester);
       expect(find.text(en.floorManagement), findsNothing);
+      expect(find.text(en.floorApprovals(0)), findsNothing);
+      expect(find.text(en.floorChangePin), findsOneWidget);
+      await unmountAndFlush(tester);
+    });
+
+    testWidgets("a manager's menu has Approvals and no Change my PIN (their PIN has no use, D-101)", (tester) async {
+      await signedIn(tester);
+      await openMenu(tester);
+      expect(find.text(en.floorApprovals(0)), findsOneWidget);
+      expect(find.text(en.floorChangePin), findsNothing);
       await unmountAndFlush(tester);
     });
 

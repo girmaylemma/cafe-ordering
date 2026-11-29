@@ -14,6 +14,7 @@ import '../sync/commands.dart';
 import '../sync/connection.dart';
 import '../sync/outbox.dart';
 import '../sync/server_clock.dart';
+import 'void_requests.dart';
 
 class WorkSession {
   WorkSession({
@@ -58,6 +59,9 @@ class WorkSession {
   final Future<void> Function()? _onAccessEnded;
   final DeviceInfo device;
   late final Connection connection;
+
+  /// The void requests waiting for this phone (D-101), from the server's pushes.
+  final voidRequests = VoidRequestBook();
   late final Outbox outbox;
 
   /// Actions that need a connection (delivered, cancel, void, close, move, merge, hand over).
@@ -153,6 +157,7 @@ class WorkSession {
   }
 
   Future<void> _onPush(Map<String, dynamic> push) async {
+    voidRequests.apply(push);
     switch (push['type']) {
       case 'table.state':
         await _db.setTableState(push['tableId'] as String, push['state'] as String, push['sessionId'] as String?, push['waiterId'] as String?);

@@ -7,7 +7,7 @@ import 'package:cafe_tablet/texts.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Every code's English sentence before F4a (LOCKED and MANAGER_LOCKED with 5 minutes).
+/// Every code's English sentence before F4a (LOCKED with 5 minutes). The manager-PIN codes went with D-101.
 const before = <String, String>{
   'INVALID_CODE': 'That code didn\'t work. Check it, or ask the manager for a new one.',
   'RATE_LIMITED': 'Too many wrong codes. Wait a while, or ask the manager.',
@@ -29,9 +29,7 @@ const before = <String, String>{
   'SESSION_NOT_FOUND': 'The server does not know this table visit yet. Wait a moment and try again.',
   'TABLE_NOT_FOUND': 'That table no longer exists.',
   'STAFF_NOT_FOUND': 'That waiter is not active any more.',
-  'MANAGER_PIN_INVALID': 'Wrong manager PIN. Try again.',
   'MANAGER_APPROVAL_REQUIRED': 'A manager must approve this.',
-  'MANAGER_LOCKED': 'Manager PIN locked for 5 minutes after too many wrong tries.',
   'VOID_NEEDS_REASON': 'Write why the item is voided.',
   'UNDO_EXPIRED': 'Too late to undo (more than 10 seconds).',
   'NOTHING_TO_UNDO': 'Nothing to undo on this item any more.',
@@ -63,7 +61,6 @@ void main() {
 
   test('the minutes survive translation', () {
     expect(errorText(am, 'LOCKED', retryAfter: five), contains('5'));
-    expect(errorText(am, 'MANAGER_LOCKED', retryAfter: five), contains('5'));
   });
 
   test('an unknown code still gives a sentence with the code, in both languages', () {

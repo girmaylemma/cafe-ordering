@@ -1,8 +1,11 @@
-/** Manager-approved voids (slice 4b, D-57..D-59). */
+/**
+ * Voids (slice 4b, D-57, D-101). A void needs a manager: a manager signed in on the phone voids
+ * directly; a waiter asks, and a manager approves on their own phone (voidRequests.test.ts). A typed
+ * manager PIN no longer approves anything.
+ */
 import { describe, expect, it } from "vitest";
-import { VENUE, connect, ensureStaff, newCafe, seedMenu, seedTables, sql, staffHeaders, stationHeaders, type Cafe } from "./helpers";
-
-const MANAGER_PIN = "123456"; // what ensureStaff gives managers and owners
+import type { ServerMessage } from "../src/cafe/protocol";
+import { connect, ensureStaff, newCafe, seedMenu, seedTables, sql, staffHeaders, stationHeaders, type Cafe } from "./helpers";
 
 let counter = 0;
 const uid = (prefix: string) => `${prefix}-${++counter}`;
@@ -37,129 +40,91 @@ async function setup(waiterId = "hana", waiterRole: "waiter" | "manager" = "wait
   return { cafe, waiter, kitchen, itemId };
 }
 
-function voidMessage(itemId: string, approval: Record<string, unknown> = { managerId: "abebe", managerPin: MANAGER_PIN }, key = uid("key")) {
-  return { type: "item.command", idempotencyKey: key, itemId, command: { type: "void", reason: "customer changed mind", ...approval } };
+function voidMessage(itemId: string, extra: Record<string, unknown> = {}, key = uid("key")) {
+  return { type: "item.command", idempotencyKey: key, itemId, command: { type: "void", reason: "customer changed mind", ...extra } };
 }
 
-async function voidVia(tablet: Tablet, message: unknown) {
+async function result(tablet: Tablet, message: unknown) {
   tablet.send(message);
-  return (await tablet.ack()).result;
+  return (await tablet.ack()).result as Record<string, unknown>;
 }
 
 const itemState = async (cafe: Cafe, itemId: string) =>
   (await sql<{ state: string }>(cafe, "SELECT state FROM order_items WHERE id = ?", itemId))[0]?.state;
 
-// ---------- approved ----------
-describe("voids with a manager PIN", () => {
-  it("the right manager PIN voids the item; the server records the manager and the reason", async () => {
-    const { cafe, waiter, itemId } = await setup();
+const changes = (messages: ServerMessage[]) =>
+  messages.filter((m): m is Extract<ServerMessage, { type: "void.request.changed" }> => m.type === "void.request.changed").map((m) => m.request);
 
-    expect(await voidVia(waiter, voidMessage(itemId))).toMatchObject({ ok: true, item: { state: "voided" } });
+describe("a manager signed in on the phone (D-57)", () => {
+  it("voids directly; the manager is recorded as approver", async () => {
+    const { cafe, waiter, itemId } = await setup("abebe", "manager");
 
-    const [event] = await sql<{ actor: string; details: string }>(cafe, "SELECT actor, details FROM order_events WHERE type = 'item.voided'");
-    expect(JSON.parse(event!.actor)).toEqual({ kind: "staff", userId: "hana" });
-    expect(JSON.parse(event!.details)).toEqual({ reason: "customer changed mind", approvedBy: "abebe" });
+    expect(await result(waiter, voidMessage(itemId))).toMatchObject({ ok: true, item: { state: "voided" } });
+
+    const [event] = await sql<{ details: string }>(cafe, "SELECT details FROM order_events WHERE type = 'item.voided'");
+    expect(JSON.parse(event!.details)).toMatchObject({ approvedBy: "abebe" });
   });
 
-  it("the PIN never reaches the database", async () => {
-    const { cafe, waiter, itemId } = await setup();
-    await voidVia(waiter, voidMessage(itemId));
-
-    for (const table of ["processed_commands", "order_events", "order_items"]) {
-      const rows = await sql(cafe, `SELECT * FROM ${table}`);
-      expect(JSON.stringify(rows)).not.toContain(MANAGER_PIN);
-    }
-  });
-
-  it("a successful void sent twice is applied once", async () => {
-    const { cafe, waiter, itemId } = await setup();
+  it("a void sent twice is applied once", async () => {
+    const { cafe, waiter, itemId } = await setup("abebe", "manager");
     const message = voidMessage(itemId);
-    const first = await voidVia(waiter, message);
-    expect(await voidVia(waiter, message)).toEqual(first);
+    const first = await result(waiter, message);
+    expect(await result(waiter, message)).toEqual(first);
     expect(await sql(cafe, "SELECT COUNT(*) AS n FROM order_events WHERE type = 'item.voided'")).toEqual([{ n: 1 }]);
   });
 });
 
-// ---------- refused ----------
-describe("refused approvals", () => {
-  it.each([
-    ["a wrong PIN", { managerId: "abebe", managerPin: "654321" }],
-    ["an unknown manager", { managerId: "nobody", managerPin: MANAGER_PIN }],
-    ["a waiter's id and PIN (waiters can't approve)", { managerId: "meron", managerPin: "123456" }],
-  ])("%s gets MANAGER_PIN_INVALID and changes nothing", async (_label, approval) => {
+describe("a waiter cannot void alone", () => {
+  it("without approval: MANAGER_APPROVAL_REQUIRED, nothing voided", async () => {
     const { cafe, waiter, itemId } = await setup();
-    await cafe.createStaff({ venueId: VENUE, id: "meron", name: "Meron", role: "waiter", pin: "123456" });
-
-    expect(await voidVia(waiter, voidMessage(itemId, approval))).toEqual({ ok: false, error: "MANAGER_PIN_INVALID" });
+    expect(await result(waiter, voidMessage(itemId))).toEqual({ ok: false, error: "MANAGER_APPROVAL_REQUIRED" });
     expect(await itemState(cafe, itemId)).toBe("accepted");
   });
 
-  it("a deactivated manager cannot approve", async () => {
+  it("an old app's void with a manager PIN is refused the same way, and the PIN goes nowhere (D-101)", async () => {
     const { cafe, waiter, itemId } = await setup();
-    await cafe.deactivateStaff("abebe");
-    expect(await voidVia(waiter, voidMessage(itemId))).toEqual({ ok: false, error: "MANAGER_PIN_INVALID" });
-  });
 
-  it("a waiter without a manager PIN gets MANAGER_APPROVAL_REQUIRED", async () => {
-    const { cafe, waiter, itemId } = await setup();
-    expect(await voidVia(waiter, voidMessage(itemId, {}))).toEqual({ ok: false, error: "MANAGER_APPROVAL_REQUIRED" });
+    expect(await result(waiter, voidMessage(itemId, { managerId: "abebe", managerPin: "123456" }))).toEqual({
+      ok: false,
+      error: "MANAGER_APPROVAL_REQUIRED",
+    });
+
     expect(await itemState(cafe, itemId)).toBe("accepted");
+    for (const table of ["processed_commands", "order_events"]) {
+      expect(JSON.stringify(await sql(cafe, `SELECT * FROM ${table}`))).not.toContain("123456");
+    }
   });
 
-  it.each([
-    ["approvedBy sent by the tablet", { approvedBy: "abebe" }],
-    ["a 4-digit manager PIN", { managerId: "abebe", managerPin: "1234" }],
-    ["a PIN without a manager id", { managerPin: MANAGER_PIN }],
-    ["a manager id without a PIN", { managerId: "abebe" }],
-  ])("%s is an invalid message", async (_label, approval) => {
+  it("approvedBy sent by the phone is an invalid message", async () => {
     const { waiter, itemId } = await setup();
-    await waiter.drain(); // discard the pushes from setup (this waiter's own ticket events)
-    waiter.send(voidMessage(itemId, approval));
+    await waiter.drain(); // discard the pushes from setup
+    waiter.send(voidMessage(itemId, { approvedBy: "abebe" }));
     expect(await waiter.next()).toEqual({ type: "error", error: "INVALID_MESSAGE" });
   });
-
-  it("a retry with the right PIN after a wrong one works with the same key", async () => {
-    const { waiter, itemId } = await setup();
-    const key = uid("key");
-    expect(await voidVia(waiter, voidMessage(itemId, { managerId: "abebe", managerPin: "000000" }, key))).toMatchObject({ ok: false });
-    expect(await voidVia(waiter, voidMessage(itemId, undefined, key))).toMatchObject({ ok: true });
-  });
 });
 
-// ---------- lockout (shared with sign-in, D-58) ----------
-describe("manager PIN lockout", () => {
-  it("5 wrong manager PINs on voids lock the manager's PIN", async () => {
-    const { cafe, waiter, itemId } = await setup();
-    for (let i = 0; i < 4; i++) {
-      expect(await voidVia(waiter, voidMessage(itemId, { managerId: "abebe", managerPin: "000000" }))).toEqual({
-        ok: false,
-        error: "MANAGER_PIN_INVALID",
-      });
+describe("a waiting request ends when the item moves on (D-101)", () => {
+  it.each(["delivered", "voided by a manager directly"])("dropped when the item is %s; a later approve voids nothing", async (how) => {
+    const { cafe, waiter, kitchen, itemId } = await setup();
+    const manager = await connect(cafe, staffHeaders("abebe", "manager"));
+    expect(await result(waiter, { type: "void.request", idempotencyKey: uid("key"), requestId: "vr-d", itemId, reason: "spilled" })).toMatchObject({ ok: true });
+    await waiter.drain();
+    await manager.drain();
+
+    if (how === "delivered") {
+      kitchen.send({ type: "item.command", idempotencyKey: uid("key"), itemId, command: { type: "ready" } });
+      await kitchen.ack();
+      expect(await result(waiter, { type: "item.command", idempotencyKey: uid("key"), itemId, command: { type: "delivered" } })).toMatchObject({ ok: true });
+    } else {
+      expect(await result(manager, voidMessage(itemId))).toMatchObject({ ok: true });
     }
-    expect(await voidVia(waiter, voidMessage(itemId, { managerId: "abebe", managerPin: "000000" }))).toMatchObject({
+
+    expect(changes(await waiter.drain())).toMatchObject([{ id: "vr-d", status: "dropped" }]);
+    expect(changes(await manager.drain())).toMatchObject([{ id: "vr-d", status: "dropped" }]);
+    expect(await result(manager, { type: "void.decide", idempotencyKey: uid("key"), requestId: "vr-d", approve: true })).toEqual({
       ok: false,
-      error: "MANAGER_LOCKED",
+      error: "REQUEST_DECIDED",
     });
-    // Even the right PIN is refused now. (Managers sign in with their password, D-100: not affected.)
-    expect(await voidVia(waiter, voidMessage(itemId))).toMatchObject({ ok: false, error: "MANAGER_LOCKED" });
-  });
-
-  it("parallel wrong attempts are all counted", async () => {
-    const { waiter, itemId } = await setup();
-    for (let i = 0; i < 5; i++) waiter.send(voidMessage(itemId, { managerId: "abebe", managerPin: "000000" }));
-    for (let i = 0; i < 5; i++) await waiter.ack();
-    expect(await voidVia(waiter, voidMessage(itemId))).toMatchObject({ ok: false, error: "MANAGER_LOCKED" });
-  });
-});
-
-// ---------- signed-in managers (D-57) ----------
-describe("a manager signed in on the tablet", () => {
-  it("can void without typing a PIN; the manager is recorded as approver", async () => {
-    const { cafe, waiter, itemId } = await setup("abebe", "manager");
-
-    expect(await voidVia(waiter, voidMessage(itemId, {}))).toMatchObject({ ok: true, item: { state: "voided" } });
-
-    const [event] = await sql<{ details: string }>(cafe, "SELECT details FROM order_events WHERE type = 'item.voided'");
-    expect(JSON.parse(event!.details)).toMatchObject({ approvedBy: "abebe" });
+    expect(await itemState(cafe, itemId)).toBe(how === "delivered" ? "delivered" : "voided");
   });
 });

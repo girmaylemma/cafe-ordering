@@ -201,50 +201,64 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets("a waiter needs a manager's 6-digit PIN; it goes with the command", (tester) async {
+    testWidgets('a waiter asks a manager: no PIN; void.request with the reason; told it was sent (D-101)', (tester) async {
       final (_, socket) = await pumpTable(tester, [line('a', state: 'accepted')]);
-      await openVoid(tester);
-
-      final button = find.widgetWithText(FilledButton, 'Void item');
-      expect(tester.widget<FilledButton>(button).onPressed, isNull); // no manager, no PIN yet
-      await tester.tap(find.text('Meron'));
-      await tester.enterText(find.byKey(const Key('void-pin')), '12345');
-      await tester.pump();
-      expect(tester.widget<FilledButton>(button).onPressed, isNull); // 5 digits: not yet
-      await tester.enterText(find.byKey(const Key('void-pin')), '123456');
-      await tester.pump();
-      await tester.tap(button);
-      await settled(tester);
-
-      expect(lastCommand(socket!)['command'], {'type': 'void', 'reason': 'Customer left', 'managerId': 'meron', 'managerPin': '123456'});
-      socket.ackLast({'ok': true});
-      await settled(tester);
-      expect(find.byKey(const Key('void-pin')), findsNothing); // dialog closed
-      await unmountAndFlush(tester);
-    });
-
-    testWidgets('a wrong manager PIN keeps the dialog open, says so, and clears the PIN', (tester) async {
-      final (_, socket) = await pumpTable(tester, [line('a', state: 'accepted')]);
-      await openVoid(tester);
-      await tester.tap(find.text('Meron'));
-      await tester.enterText(find.byKey(const Key('void-pin')), '000000');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Void item'));
-      await settled(tester);
-
-      socket!.ackLast({'ok': false, 'error': 'MANAGER_PIN_INVALID'});
-      await settled(tester);
-
-      expect(find.textContaining('Wrong manager PIN'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('void-pin'))).controller!.text, isEmpty);
-      await unmountAndFlush(tester);
-    });
-
-    testWidgets('a signed-in manager voids without typing a PIN', (tester) async {
-      final (_, socket) = await pumpTable(tester, [line('a', state: 'ready')], user: meron);
       await openVoid(tester);
 
       expect(find.byKey(const Key('void-pin')), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Ask a manager'));
+      await settled(tester);
+
+      final sent = lastCommand(socket!);
+      expect((sent['type'], sent['itemId'], sent['reason']), ('void.request', 'a', 'Customer left'));
+      await answer(tester, socket);
+      expect(find.byKey(const Key('void-reason')), findsNothing); // dialog closed
+      expect(find.text('Sent to the managers. You can keep working.'), findsOneWidget);
+      await unmountAndFlush(tester);
+    });
+
+    testWidgets('a refused request keeps the dialog open and says why', (tester) async {
+      final (_, socket) = await pumpTable(tester, [line('a', state: 'accepted')]);
+      await openVoid(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Ask a manager'));
+      await settled(tester);
+
+      socket!.ackLast({'ok': false, 'error': 'VOID_REQUEST_EXISTS'});
+      await settled(tester);
+
+      expect(find.text('A void request for this item is already waiting.'), findsOneWidget);
+      await unmountAndFlush(tester);
+    });
+
+    testWidgets('a waiting request shows on the line, and its menu cancels it', (tester) async {
+      final (_, socket) = await pumpTable(tester, [line('a', state: 'accepted')]);
+      socket!.receive({
+        'type': 'void.request.changed',
+        'request': {
+          'id': 'vr1', 'itemId': 'a', 'tableId': 't7', 'tableName': 'Table 7', 'waiterId': 'hana', 'waiterName': 'Hana',
+          'nameEn': 'Shiro a', 'nameAm': null, 'qty': 2, 'priceSantim': 18000, 'reason': 'Customer left', 'status': 'waiting',
+          'decidedBy': null, 'decidedByName': null,
+        },
+      });
+      await settled(tester);
+      expect(find.text('Void requested'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('line-a')));
+      await settled(tester);
+      expect(find.text('Void…'), findsNothing);
+      await tapText(tester, 'Cancel void request');
+
+      final sent = lastCommand(socket);
+      expect((sent['type'], sent['requestId']), ('void.request.cancel', 'vr1'));
+      await answer(tester, socket);
+      await unmountAndFlush(tester);
+    });
+
+    testWidgets('a signed-in manager voids directly', (tester) async {
+      final (_, socket) = await pumpTable(tester, [line('a', state: 'ready')], user: meron);
+      await openVoid(tester);
+
+      expect(find.text('Ask a manager'), findsNothing);
       await tester.tap(find.widgetWithText(FilledButton, 'Void item'));
       await settled(tester);
 

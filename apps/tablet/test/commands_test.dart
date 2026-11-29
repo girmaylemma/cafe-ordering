@@ -66,17 +66,31 @@ void main() {
       expect(sent['command'], {'type': 'cancel'});
     });
 
-    test('a void with a typed manager PIN carries managerId and managerPin inside the command', () async {
+    test('a waiter asks the managers to void: void.request with a new request id and the reason (D-101)', () async {
       final socket = FakeSocket();
       await setUp_(socket);
 
-      final (_, sent) = await answered(
-        socket,
-        () => commands.voidItem('i1', reason: 'Spilled', approval: const ManagerApproval(managerId: 'm1', managerPin: '123456')),
-        {'ok': true},
-      );
+      final (result, sent) = await answered(socket, () => commands.requestVoid('i1', reason: 'Spilled'), {'ok': true});
 
-      expect(sent['command'], {'type': 'void', 'reason': 'Spilled', 'managerId': 'm1', 'managerPin': '123456'});
+      expect(result.ok, isTrue);
+      expect(sent['type'], 'void.request');
+      expect(sent['itemId'], 'i1');
+      expect(sent['reason'], 'Spilled');
+      expect(sent['requestId'], isA<String>());
+      expect(sent['requestId'], isNot(sent['idempotencyKey']));
+    });
+
+    test('cancel a request, and a manager decides one', () async {
+      final socket = FakeSocket();
+      await setUp_(socket);
+
+      final (_, cancel) = await answered(socket, () => commands.cancelVoidRequest('vr1'), {'ok': true});
+      expect((cancel['type'], cancel['requestId']), ('void.request.cancel', 'vr1'));
+      final (_, approve) = await answered(socket, () => commands.decideVoid('vr1', approve: true), {'ok': true});
+      expect((approve['type'], approve['requestId'], approve['approve']), ('void.decide', 'vr1', true));
+      final (declined, decline) = await answered(socket, () => commands.decideVoid('vr1', approve: false), {'ok': false, 'error': 'REQUEST_DECIDED'});
+      expect(decline['approve'], isFalse);
+      expect(declined.error, 'REQUEST_DECIDED');
     });
 
     test('a void by a signed-in manager sends no PIN (the server checks the role, D-57)', () async {
@@ -98,17 +112,12 @@ void main() {
       expect(result.error, 'NEEDS_MANAGER_VOID');
     });
 
-    test('a locked manager PIN tells how long to wait', () async {
+    test('a refusal with a wait tells how long', () async {
       final socket = FakeSocket();
       await setUp_(socket);
 
-      final (result, _) = await answered(
-        socket,
-        () => commands.voidItem('i1', reason: 'x', approval: const ManagerApproval(managerId: 'm1', managerPin: '000000')),
-        {'ok': false, 'error': 'MANAGER_LOCKED', 'retryAfterMs': 180000},
-      );
+      final (result, _) = await answered(socket, () => commands.cancel('i1'), {'ok': false, 'error': 'LOCKED', 'retryAfterMs': 180000});
 
-      expect(result.error, 'MANAGER_LOCKED');
       expect(result.retryAfter, const Duration(minutes: 3));
     });
   });

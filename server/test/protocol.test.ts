@@ -8,20 +8,25 @@ describe("parseClientMessage", () => {
     const raw = json({ type: "item.command", idempotencyKey: "k1", itemId: "i1", command: { type: "accept" } });
     expect(parseClientMessage(raw)).toEqual({
       ok: true,
-      message: { type: "item.command", idempotencyKey: "k1", itemId: "i1", command: { type: "accept" }, approval: null },
+      message: { type: "item.command", idempotencyKey: "k1", itemId: "i1", command: { type: "accept" } },
     });
   });
 
-  it("accepts a void with a manager id and PIN, or with neither (D-57); the server sets approvedBy", () => {
+  it("accepts a void; an old app's manager id and PIN are dropped (D-101); the server sets approvedBy", () => {
     const base = { type: "item.command", idempotencyKey: "k1", itemId: "i1" };
-    expect(parseClientMessage(json({ ...base, command: { type: "void", reason: "burnt", managerId: "abebe", managerPin: "123456" } }))).toEqual({
+    const expected = { ok: true, message: { ...base, command: { type: "void", reason: "burnt", approvedBy: null } } };
+    expect(parseClientMessage(json({ ...base, command: { type: "void", reason: "burnt", managerId: "abebe", managerPin: "123456" } }))).toEqual(expected);
+    expect(parseClientMessage(json({ ...base, command: { type: "void", reason: "burnt" } }))).toEqual(expected);
+  });
+
+  it("parses the three void-request messages (D-101)", () => {
+    expect(parseClientMessage(json({ type: "void.request", idempotencyKey: "k", requestId: "r", itemId: "i", reason: "x", extra: 1 }))).toEqual({
       ok: true,
-      message: { ...base, command: { type: "void", reason: "burnt", approvedBy: null }, approval: { managerId: "abebe", managerPin: "123456" } },
+      message: { type: "void.request", idempotencyKey: "k", requestId: "r", itemId: "i", reason: "x" },
     });
-    expect(parseClientMessage(json({ ...base, command: { type: "void", reason: "burnt" } }))).toEqual({
-      ok: true,
-      message: { ...base, command: { type: "void", reason: "burnt", approvedBy: null }, approval: null },
-    });
+    expect(parseClientMessage(json({ type: "void.request.cancel", idempotencyKey: "k", requestId: "r" }))).toMatchObject({ ok: true });
+    expect(parseClientMessage(json({ type: "void.decide", idempotencyKey: "k", requestId: "r", approve: true }))).toMatchObject({ ok: true });
+    expect(parseClientMessage(json({ type: "void.decide", idempotencyKey: "k", requestId: "r", approve: "yes" }))).toEqual({ ok: false, error: "INVALID_MESSAGE" });
   });
 
   it("accepts a sync request", () => {
@@ -42,7 +47,7 @@ describe("parseClientMessage", () => {
     const parsed = parseClientMessage(raw);
     expect(parsed).toEqual({
       ok: true,
-      message: { type: "item.command", idempotencyKey: "k1", itemId: "i1", command: { type: "accept" }, approval: null },
+      message: { type: "item.command", idempotencyKey: "k1", itemId: "i1", command: { type: "accept" } },
     });
   });
 

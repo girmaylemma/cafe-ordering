@@ -11,7 +11,7 @@ Full design: `docs/design.md`. Read the relevant section before starting any fea
 The source of truth is every requirement marked **MVP** in `docs/design.md` section 4. Summary:
 - Waiter app: PIN sign-in, floor map, take order (items, options, notes), send to kitchen,
   "Kitchen accepted" and "Ready" alerts, Delivered, close table, move/merge/hand over tables,
-  cancel before accept, void with manager PIN, sold-out greyed out, offline queue, Amharic + English
+  cancel before accept, void approved by a manager on their own phone (D-101), sold-out greyed out, offline queue, Amharic + English
   (+ Afaan Oromoo and Tigrinya, drafts awaiting native review, D-94).
 - Kitchen/bar app: tickets (table, waiter name, items, notes), per-item Accept and Ready,
   10 s undo, sold out, timers, kiosk mode. Kitchen and bar stations are both MVP.

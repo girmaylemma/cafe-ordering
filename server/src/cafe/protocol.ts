@@ -7,6 +7,7 @@
  */
 import type { Actor, Command, ItemEventType, ItemState } from "../domain/itemState";
 import type { ItemCommandResult } from "./items";
+import type { VoidRequestResult, VoidRequestWire } from "./voidRequests";
 import { isLanguage, type Language, type LanguageResult } from "./language";
 import type { SoldOutResult, TableState } from "./live";
 import type { OrderSendResult, SessionCloseResult, SessionOpenResult } from "./orders";
@@ -65,18 +66,12 @@ export interface OrderSendMessage {
   items: OrderLine[];
 }
 
-/** A manager's PIN typed on the tablet to approve a void (D-57). Never stored. */
-export interface ManagerApproval {
-  managerId: string;
-  managerPin: string;
-}
-
 export type ClientMessage =
   /**
-   * For a void, `command.approvedBy` is always null here: only the server sets it, after checking
-   * `approval` or the signed-in manager (D-57). `approval` is null for every other command.
+   * For a void, `command.approvedBy` is always null here: only the server sets it, for a signed-in
+   * manager (D-57); a waiter asks with void.request instead (D-101).
    */
-  | { type: "item.command"; idempotencyKey: string; itemId: string; command: Command; approval: ManagerApproval | null }
+  | { type: "item.command"; idempotencyKey: string; itemId: string; command: Command }
   | SessionOpenMessage
   | SessionCloseMessage
   | OrderSendMessage
@@ -89,7 +84,12 @@ export type ClientMessage =
   /** A signed-in waiter sets their own language (F4b); null = follow the café's. */
   | { type: "staff.language"; idempotencyKey: string; language: Language | null }
   /** "Send me every event after `since`" (after a reconnect). */
-  | { type: "sync"; since: number };
+  | { type: "sync"; since: number }
+  /** A waiter asks the managers to void an item (D-101). */
+  | { type: "void.request"; idempotencyKey: string; requestId: string; itemId: string; reason: string }
+  | { type: "void.request.cancel"; idempotencyKey: string; requestId: string }
+  /** A manager's answer, from their own phone. */
+  | { type: "void.decide"; idempotencyKey: string; requestId: string; approve: boolean };
 
 // ---------- server -> tablet ----------
 
@@ -109,7 +109,7 @@ export interface WireEvent {
   details?: Record<string, unknown>;
 }
 
-export type CommandResult = ItemCommandResult | SessionOpenResult | SessionCloseResult | OrderSendResult | SoldOutResult | SessionActionResult | LanguageResult;
+export type CommandResult = ItemCommandResult | SessionOpenResult | SessionCloseResult | OrderSendResult | SoldOutResult | SessionActionResult | LanguageResult | VoidRequestResult;
 
 export type ProtocolError =
   | "INVALID_MESSAGE"
@@ -130,6 +130,10 @@ export type ServerMessage =
   | { type: "table.transferred"; tableId: string; sessionId: string; fromWaiterId: string }
   /** To every waiter and the live view: a table's state on the floor map changed (W-02). */
   | { type: "table.state"; tableId: string; state: TableState; sessionId: string | null; waiterId: string | null }
+  /** After a sync answer, when something waits: all waiting requests for a manager, own ones for a waiter (D-101). */
+  | { type: "void.requests"; requests: VoidRequestWire[] }
+  /** To every manager and the asker: a void request was made, cancelled, decided or dropped. */
+  | { type: "void.request.changed"; request: VoidRequestWire }
   | { type: "error"; error: ProtocolError };
 
 // ---------- parsing ----------
@@ -160,7 +164,7 @@ function parseMessage(data: Record<string, unknown>): ClientMessage | null {
       const { idempotencyKey, itemId } = data;
       const parsed = parseCommand(data.command);
       if (!isId(idempotencyKey) || !isId(itemId) || parsed === null) return null;
-      return { type: "item.command", idempotencyKey, itemId, command: parsed.command, approval: parsed.approval };
+      return { type: "item.command", idempotencyKey, itemId, command: parsed };
     }
     case "session.open": {
       const { idempotencyKey, sessionId, tableId, guests } = data;
@@ -195,6 +199,21 @@ function parseMessage(data: Record<string, unknown>): ClientMessage | null {
       const { idempotencyKey, sessionId, toWaiterId } = data;
       if (!isId(idempotencyKey) || !isId(sessionId) || !isId(toWaiterId)) return null;
       return { type: "session.transfer", idempotencyKey, sessionId, toWaiterId };
+    }
+    case "void.request": {
+      const { idempotencyKey, requestId, itemId, reason } = data;
+      if (!isId(idempotencyKey) || !isId(requestId) || !isId(itemId) || typeof reason !== "string" || reason.length > MAX_REASON_LENGTH) return null;
+      return { type: "void.request", idempotencyKey, requestId, itemId, reason };
+    }
+    case "void.request.cancel": {
+      const { idempotencyKey, requestId } = data;
+      if (!isId(idempotencyKey) || !isId(requestId)) return null;
+      return { type: "void.request.cancel", idempotencyKey, requestId };
+    }
+    case "void.decide": {
+      const { idempotencyKey, requestId, approve } = data;
+      if (!isId(idempotencyKey) || !isId(requestId) || typeof approve !== "boolean") return null;
+      return { type: "void.decide", idempotencyKey, requestId, approve };
     }
     case "menu.sold_out": {
       const { idempotencyKey, menuItemId, soldOut } = data;
@@ -241,20 +260,16 @@ const isSimpleCommand = (value: unknown): value is SimpleCommand =>
   (SIMPLE_COMMANDS as readonly unknown[]).includes(value);
 
 /** Build a fresh Command from known fields only. */
-function parseCommand(value: unknown): { command: Command; approval: ManagerApproval | null } | null {
+function parseCommand(value: unknown): Command | null {
   if (!isRecord(value)) return null;
-  if (isSimpleCommand(value.type)) return { command: { type: value.type }, approval: null };
+  if (isSimpleCommand(value.type)) return { type: value.type };
   if (value.type === "void") {
-    const { reason, managerId, managerPin } = value;
+    const { reason } = value;
     if (typeof reason !== "string" || reason.length > MAX_REASON_LENGTH) return null;
     // Refused loudly rather than dropped: an old or tampered tablet must not think it approved a void.
     if ("approvedBy" in value) return null;
-    let approval: ManagerApproval | null = null;
-    if (managerId !== undefined || managerPin !== undefined) {
-      if (!isId(managerId) || typeof managerPin !== "string" || !/^\d{6}$/.test(managerPin)) return null;
-      approval = { managerId, managerPin };
-    }
-    return { command: { type: "void", reason, approvedBy: null }, approval };
+    // An old app's managerId + managerPin are ignored: a typed PIN approves nothing (D-101).
+    return { type: "void", reason, approvedBy: null };
   }
   return null;
 }
