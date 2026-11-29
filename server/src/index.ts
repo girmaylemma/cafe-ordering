@@ -109,19 +109,6 @@ export default {
           const status = { NOT_A_WAITER_DEVICE: 403, NO_PASSWORD: 409 }[result.error as string] ?? 401;
           return json(status, { error: result.error });
         });
-      case "POST /app/admin/unlock":
-        // A manager unlocks Management in the app with their password, once per sign-in (M2, D-100).
-        return withCafe(request, env, async (cafe, token) => {
-          const sessionToken = request.headers.get("X-Staff-Session");
-          const body = await readJson(request);
-          if (sessionToken === null) return json(401, { error: "SESSION_ENDED" });
-          if (body === null || typeof body.password !== "string") return json(400, { error: "INVALID_REQUEST" });
-          const result = await cafe.unlockManagement({ deviceToken: token, sessionToken, password: body.password });
-          if (result.ok) return json(200, { managementToken: result.managementToken, expiresAt: result.expiresAt });
-          if (result.error === "LOCKED") return json(423, { error: result.error, retryAfterMs: result.retryAfterMs });
-          const status = { NOT_A_WAITER_DEVICE: 403, FORBIDDEN: 403, NO_PASSWORD: 409 }[result.error as string] ?? 401;
-          return json(status, { error: result.error });
-        });
       case "POST /auth/pin/change":
         // A signed-in person changes their own PIN, also the way out of a temporary one (M1a).
         return withCafe(request, env, async (cafe, token) => {
@@ -164,18 +151,16 @@ export default {
 type CafeStub = DurableObjectStub<import("./cafe/CafeDO").CafeDO>;
 
 /**
- * Staff management from the app (M2, D-100), behind the management token (header
- * X-Management-Token) as well as the device token and the PIN session. Same answers as the
- * dashboard's /admin/api/staff routes.
+ * Staff management from the app (M2, D-100), for a manager who signed in with their password (the
+ * device token and that session). Same answers as the dashboard's /admin/api/staff routes.
  */
 async function appStaff(request: Request, env: Env, url: URL): Promise<Response> {
   return withCafe(request, env, async (cafe, token) => {
     const sessionToken = request.headers.get("X-Staff-Session");
-    const managementToken = request.headers.get("X-Management-Token");
-    if (sessionToken === null || managementToken === null) return json(401, { error: "MANAGEMENT_LOCKED" });
+    if (sessionToken === null) return json(401, { error: "MANAGEMENT_LOCKED" });
     const parts = url.pathname.split("/").slice(4); // ["", "app", "admin", "staff", id?, action?]
     const staffId = decodeURIComponent(parts[0] ?? "");
-    const auth = { deviceToken: token, sessionToken, managementToken };
+    const auth = { deviceToken: token, sessionToken };
     let action: Parameters<CafeStub["appStaff"]>[1];
     let okStatus = 200;
     if (request.method === "GET" && parts.length === 0) action = { kind: "list" };

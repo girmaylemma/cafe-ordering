@@ -1,5 +1,5 @@
 /**
- * Manager passwords (M1b, D-99): they unlock the app's management screens (M2). Stored only as a
+ * Manager passwords (M1b, D-99): managers sign in on the phone with them (M2, D-100). Stored only as a
  * keyed hash (`passwordHash`, its own derived key) with a per-person salt, like PINs: the free
  * plan's CPU limit cannot fit a strong slow hash, so the server secret is what protects a stolen
  * database. The password has its OWN lockout counter: wrong passwords never lock PIN sign-in, and
@@ -43,7 +43,7 @@ function passwordRow(sql: SqlStorage, venueId: string, userId: string): Password
 export type PasswordCheck = { ok: true } | { ok: false; error: "INVALID" } | { ok: false; error: "LOCKED"; retryAfterMs: number };
 
 /**
- * The one place a password is checked (M1b; the management unlock uses it in M2). The lockout
+ * The one place a password is checked (M1b; the phone's password sign-in uses it, M2). The lockout
  * logic of checkPin, on the password's own columns. No password set, or nothing typed
  * (`computedHash` null): INVALID without counting.
  */
