@@ -171,4 +171,12 @@ export const CAFE_MIGRATIONS: readonly Migration[] = [
        ) STRICT`,
     ],
   },
+  {
+    version: 12,
+    description: "how each session signed in: managers with a password, waiters with a PIN (M2, D-100)",
+    statements: [
+      // Every older session counts as a PIN session, the weaker kind: none gains Management.
+      "ALTER TABLE staff_sessions ADD COLUMN method TEXT NOT NULL DEFAULT 'pin' CHECK (method IN ('pin', 'password'))",
+    ],
+  },
 ];

@@ -46,27 +46,60 @@ export function findPairedDevice(sql: SqlStorage, tokenHash: string): DeviceRow 
   );
 }
 
+/** How a session signed in (migration 12): managers with a password, waiters with a PIN (D-100). */
+export type SignInMethod = "pin" | "password";
+
 /**
  * The signed-in user of a live session on this device, or null if ended, expired or deactivated.
- * `pinMustChange`: their PIN was set by someone else (M1a); until they choose their own, the session
- * may only be used to do that (callers refuse everything else with PIN_CHANGE_REQUIRED).
+ * `pinMustChange`: their PIN was set by someone else (M1a); until they choose their own, a PIN
+ * session may only be used to do that (callers refuse everything else with PIN_CHANGE_REQUIRED).
+ * A password session is never held back by a temporary PIN: the password proved who they are, and
+ * a manager's PIN only approves voids.
  */
 export function findLiveSession(
   sql: SqlStorage,
   sessionHash: string,
   deviceId: string,
   now: number,
-): { userId: string; pinMustChange: boolean } | null {
+): { userId: string; pinMustChange: boolean; method: SignInMethod } | null {
   const row = sql
-    .exec<{ user_id: string; pin_must_change: number }>(
-      `SELECT s.user_id, u.pin_must_change FROM staff_sessions s JOIN staff u ON u.id = s.user_id
+    .exec<{ user_id: string; pin_must_change: number; method: SignInMethod }>(
+      `SELECT s.user_id, u.pin_must_change, s.method FROM staff_sessions s JOIN staff u ON u.id = s.user_id
         WHERE s.token_hash = ? AND s.device_id = ? AND s.ended_at IS NULL AND s.expires_at > ? AND u.active = 1`,
       sessionHash,
       deviceId,
       now,
     )
     .toArray()[0];
-  return row === undefined ? null : { userId: row.user_id, pinMustChange: row.pin_must_change === 1 };
+  if (row === undefined) return null;
+  return { userId: row.user_id, pinMustChange: row.method === "pin" && row.pin_must_change === 1, method: row.method };
+}
+
+/** Start a session (PIN or password sign-in) and audit it. Returns when it expires. */
+export function insertSession(
+  sql: SqlStorage,
+  s: { sessionHash: string; venueId: string; userId: string; deviceId: string; now: number; method: SignInMethod },
+): number {
+  const expiresAt = s.now + SESSION_MAX_MS;
+  sql.exec(
+    `INSERT INTO staff_sessions (token_hash, venue_id, user_id, device_id, created_at, expires_at, method)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    s.sessionHash,
+    s.venueId,
+    s.userId,
+    s.deviceId,
+    s.now,
+    expiresAt,
+    s.method,
+  );
+  insertEvent(sql, {
+    venueId: s.venueId,
+    type: "auth.signed_in",
+    actor: { kind: "staff", userId: s.userId },
+    at: s.now,
+    details: { deviceId: s.deviceId, method: s.method },
+  });
+  return expiresAt;
 }
 
 export type SignInResult =
@@ -175,24 +208,7 @@ export function completeSignIn(
   }
 
   const { user } = check;
-  const expiresAt = now + SESSION_MAX_MS;
-  sql.exec(
-    `INSERT INTO staff_sessions (token_hash, venue_id, user_id, device_id, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    p.sessionHash,
-    device.venue_id,
-    user.id,
-    device.id,
-    now,
-    expiresAt,
-  );
-  insertEvent(sql, {
-    venueId: device.venue_id,
-    type: "auth.signed_in",
-    actor: { kind: "staff", userId: user.id },
-    at: now,
-    details: { deviceId: device.id },
-  });
+  const expiresAt = insertSession(sql, { sessionHash: p.sessionHash, venueId: device.venue_id, userId: user.id, deviceId: device.id, now, method: "pin" });
   const mustChangePin =
     sql.exec<{ pin_must_change: number }>("SELECT pin_must_change FROM staff WHERE id = ?", user.id).toArray()[0]?.pin_must_change === 1;
   return { ok: true, sessionToken: p.sessionToken, user, expiresAt, mustChangePin };

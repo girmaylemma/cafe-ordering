@@ -93,6 +93,21 @@ export default {
               return json(401, { error: result.error });
           }
         });
+      case "POST /auth/password":
+        // Managers sign in with their password (M2 rework, D-100); waiters use /auth/pin.
+        return withCafe(request, env, async (cafe, token) => {
+          const body = await readJson(request);
+          if (body === null || typeof body.userId !== "string" || typeof body.password !== "string") {
+            return json(400, { error: "INVALID_REQUEST" });
+          }
+          const result = await cafe.passwordSignIn({ deviceToken: token, userId: body.userId, password: body.password });
+          if (result.ok) {
+            return json(200, { sessionToken: result.sessionToken, user: result.user, expiresAt: result.expiresAt, mustChangePin: result.mustChangePin });
+          }
+          if (result.error === "LOCKED") return json(423, { error: result.error, retryAfterMs: result.retryAfterMs });
+          const status = { NOT_A_WAITER_DEVICE: 403, NO_PASSWORD: 409 }[result.error as string] ?? 401;
+          return json(status, { error: result.error });
+        });
       case "POST /app/admin/unlock":
         // A manager unlocks Management in the app with their password, once per sign-in (M2, D-100).
         return withCafe(request, env, async (cafe, token) => {

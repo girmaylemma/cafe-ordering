@@ -6,6 +6,7 @@ import {
   changeOwnPin,
   completeSignIn,
   findLiveSession,
+  insertSession,
   type ChangePinResult,
   findPairedDevice,
   isManagerHere,
@@ -677,6 +678,46 @@ export class CafeDO extends DurableObject<Env> {
       if (device === null) return { ok: false, error: "UNAUTHORIZED_DEVICE" };
       return completeSignIn(sql, { device, userId: input.userId, computedHash, sessionToken, sessionHash, now: Date.now() });
     });
+  }
+
+  /**
+   * A manager signs in on a phone with their password (M2 rework, D-100). Only active managers who
+   * have a password; anyone else gets INVALID_CREDENTIALS without a failure counted. The session is
+   * a 'password' session: that is what opens Management, and a temporary PIN never holds it back.
+   */
+  async passwordSignIn(input: { deviceToken: string; userId: string; password: string }): Promise<SignInResult | Fail<"NO_PASSWORD">> {
+    const sql = this.ctx.storage.sql;
+    const deviceTokenHash = await sha256Hex(input.deviceToken);
+    // Who is signing in, checked again after the awaits (D-37).
+    const who = () => {
+      const device = findPairedDevice(sql, deviceTokenHash);
+      if (device === null) return { ok: false as const, error: "UNAUTHORIZED_DEVICE" as const };
+      if (device.kind !== "waiter") return { ok: false as const, error: "NOT_A_WAITER_DEVICE" as const };
+      const manager = sql
+        .exec<{ id: string; name: string; language: Language | null; password_salt: string | null }>(
+          "SELECT id, name, lang AS language, password_salt FROM staff WHERE id = ? AND venue_id = ? AND active = 1 AND role = 'manager'",
+          input.userId,
+          device.venue_id,
+        )
+        .toArray()[0];
+      if (manager === undefined) return { ok: false as const, error: "INVALID_CREDENTIALS" as const };
+      if (manager.password_salt === null) return { ok: false as const, error: "NO_PASSWORD" as const };
+      return { ok: true as const, device, manager, salt: manager.password_salt };
+    };
+    const before = who();
+    if (!before.ok) return before;
+    const sessionToken = randomSecret();
+    const [computedHash, sessionHash] = await Promise.all([passwordHash(this.env.SERVER_SECRET, before.salt, input.password), sha256Hex(sessionToken)]);
+
+    const after = who();
+    if (!after.ok) return after;
+    if (after.salt !== before.salt) return { ok: false, error: "INVALID_CREDENTIALS" }; // the password changed meanwhile
+    const now = Date.now();
+    const check = checkPassword(sql, { venueId: after.device.venue_id, userId: after.manager.id, computedHash, now });
+    if (!check.ok) return check.error === "LOCKED" ? check : { ok: false, error: "INVALID_CREDENTIALS" };
+    const expiresAt = insertSession(sql, { sessionHash, venueId: after.device.venue_id, userId: after.manager.id, deviceId: after.device.id, now, method: "password" });
+    const { id, name, language } = after.manager;
+    return { ok: true, sessionToken, user: { id, name, role: "manager", language }, expiresAt, mustChangePin: false };
   }
 
   /**
