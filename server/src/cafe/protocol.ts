@@ -7,6 +7,7 @@
  */
 import type { Actor, Command, ItemEventType, ItemState } from "../domain/itemState";
 import type { ItemCommandResult } from "./items";
+import type { VoidRequestResult, VoidRequestWire } from "./voidRequests";
 import { isLanguage, type Language, type LanguageResult } from "./language";
 import type { SoldOutResult, TableState } from "./live";
 import type { OrderSendResult, SessionCloseResult, SessionOpenResult } from "./orders";
@@ -89,7 +90,12 @@ export type ClientMessage =
   /** A signed-in waiter sets their own language (F4b); null = follow the café's. */
   | { type: "staff.language"; idempotencyKey: string; language: Language | null }
   /** "Send me every event after `since`" (after a reconnect). */
-  | { type: "sync"; since: number };
+  | { type: "sync"; since: number }
+  /** A waiter asks the managers to void an item (D-101). */
+  | { type: "void.request"; idempotencyKey: string; requestId: string; itemId: string; reason: string }
+  | { type: "void.request.cancel"; idempotencyKey: string; requestId: string }
+  /** A manager's answer, from their own phone. */
+  | { type: "void.decide"; idempotencyKey: string; requestId: string; approve: boolean };
 
 // ---------- server -> tablet ----------
 
@@ -109,7 +115,7 @@ export interface WireEvent {
   details?: Record<string, unknown>;
 }
 
-export type CommandResult = ItemCommandResult | SessionOpenResult | SessionCloseResult | OrderSendResult | SoldOutResult | SessionActionResult | LanguageResult;
+export type CommandResult = ItemCommandResult | SessionOpenResult | SessionCloseResult | OrderSendResult | SoldOutResult | SessionActionResult | LanguageResult | VoidRequestResult;
 
 export type ProtocolError =
   | "INVALID_MESSAGE"
@@ -130,6 +136,10 @@ export type ServerMessage =
   | { type: "table.transferred"; tableId: string; sessionId: string; fromWaiterId: string }
   /** To every waiter and the live view: a table's state on the floor map changed (W-02). */
   | { type: "table.state"; tableId: string; state: TableState; sessionId: string | null; waiterId: string | null }
+  /** After a sync answer, when something waits: all waiting requests for a manager, own ones for a waiter (D-101). */
+  | { type: "void.requests"; requests: VoidRequestWire[] }
+  /** To every manager and the asker: a void request was made, cancelled, decided or dropped. */
+  | { type: "void.request.changed"; request: VoidRequestWire }
   | { type: "error"; error: ProtocolError };
 
 // ---------- parsing ----------
@@ -195,6 +205,21 @@ function parseMessage(data: Record<string, unknown>): ClientMessage | null {
       const { idempotencyKey, sessionId, toWaiterId } = data;
       if (!isId(idempotencyKey) || !isId(sessionId) || !isId(toWaiterId)) return null;
       return { type: "session.transfer", idempotencyKey, sessionId, toWaiterId };
+    }
+    case "void.request": {
+      const { idempotencyKey, requestId, itemId, reason } = data;
+      if (!isId(idempotencyKey) || !isId(requestId) || !isId(itemId) || typeof reason !== "string" || reason.length > MAX_REASON_LENGTH) return null;
+      return { type: "void.request", idempotencyKey, requestId, itemId, reason };
+    }
+    case "void.request.cancel": {
+      const { idempotencyKey, requestId } = data;
+      if (!isId(idempotencyKey) || !isId(requestId)) return null;
+      return { type: "void.request.cancel", idempotencyKey, requestId };
+    }
+    case "void.decide": {
+      const { idempotencyKey, requestId, approve } = data;
+      if (!isId(idempotencyKey) || !isId(requestId) || typeof approve !== "boolean") return null;
+      return { type: "void.decide", idempotencyKey, requestId, approve };
     }
     case "menu.sold_out": {
       const { idempotencyKey, menuItemId, soldOut } = data;

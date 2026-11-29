@@ -179,4 +179,23 @@ export const CAFE_MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE staff_sessions ADD COLUMN method TEXT NOT NULL DEFAULT 'pin' CHECK (method IN ('pin', 'password'))",
     ],
   },
+  {
+    version: 13,
+    description: "void requests: a waiter asks, a manager approves on their own phone (D-101)",
+    statements: [
+      `CREATE TABLE void_requests (
+         id            TEXT PRIMARY KEY,
+         venue_id      TEXT NOT NULL,
+         item_id       TEXT NOT NULL,
+         requested_by  TEXT NOT NULL,
+         reason        TEXT NOT NULL,
+         status        TEXT NOT NULL CHECK (status IN ('waiting', 'approved', 'declined', 'cancelled', 'dropped')),
+         decided_by    TEXT,
+         created_at    INTEGER NOT NULL,
+         decided_at    INTEGER
+       ) STRICT`,
+      // At most one waiting request per item.
+      "CREATE UNIQUE INDEX void_requests_one_waiting ON void_requests (item_id) WHERE status = 'waiting'",
+    ],
+  },
 ];

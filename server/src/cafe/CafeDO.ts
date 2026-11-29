@@ -51,6 +51,7 @@ import { createOption, createOptionGroup, listOptionGroups, updateOption, update
 import { closeSession, openSession, sendOrder } from "./orders";
 import { mergeSession, moveSession, transferSession } from "./tableMoves";
 import { waiterLines } from "./lines";
+import { cancelVoidRequest, decideVoidRequest, requestVoid, waitingRequestsFor } from "./voidRequests";
 import { stationTickets } from "./tickets";
 import { cafeLanguage, isLanguage, setStaffLanguage, type Language } from "./language";
 import { findManagementActor } from "./management";
@@ -844,7 +845,14 @@ export class CafeDO extends DurableObject<Env> {
     if (!parsed.ok) return send(ws, { type: "error", error: parsed.error });
     const message = parsed.message;
 
-    if (message.type === "sync") return send(ws, this.#catchUp(identity, message.since));
+    if (message.type === "sync") {
+      send(ws, this.#catchUp(identity, message.since));
+      // Then what waits for this person (D-101), so a phone that was locked sees it now. Only when
+      // something waits: the app clears its list on every sync answer.
+      const requests = waitingRequestsFor(this.ctx.storage.sql, identity);
+      if (requests.length > 0) send(ws, { type: "void.requests", requests });
+      return;
+    }
 
     // A typed manager PIN is hashed BEFORE the transaction (hashing is async, D-55);
     // the lockout check and comparison then happen inside it, together with the void.
@@ -1161,6 +1169,12 @@ function toRunnable(
   }
   const fingerprintSource = { message, actor };
   switch (message.type) {
+    case "void.request":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => requestVoid(sql, venueId, waiterId, message, now) };
+    case "void.request.cancel":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => cancelVoidRequest(sql, venueId, waiterId, message, now) };
+    case "void.decide":
+      return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => decideVoidRequest(sql, venueId, waiterId, message, now) };
     case "session.open":
       return { key: message.idempotencyKey, fingerprintSource, handler: (sql, now) => openSession(sql, venueId, waiterId, message, now) };
     case "session.close":
